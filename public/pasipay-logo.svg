@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="48" viewBox="0 0 184 48" fill="none">
+  <rect x="2" y="2" width="44" height="44" rx="12" fill="#E87524"/>
+  <path d="M16 32V16H27C31.4183 16 35 19.5817 35 24C35 28.4183 31.4183 32 27 32H16Z" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="27" cy="24" r="2.5" fill="#FFFFFF"/>
+  <text x="58" y="33" fill="#171717" font-family="Inter, Arial, sans-serif" font-size="26" font-weight="800" letter-spacing="-1">Pasi<tspan fill="#E87524">Pay</tspan></text>
+</svg>

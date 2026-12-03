@@ -1,0 +1,134 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { EventStatusControls } from "./event-status-controls";
+
+type EventRow = {
+  id: string;
+  name: string;
+  description: string | null;
+  venue: string;
+  starts_at: string;
+  status: string;
+  gateway_fee_bearer: "organizer" | "buyer";
+};
+
+type TicketTypeRow = {
+  id: string;
+  name: string;
+  description: string | null;
+  price_ugx: number;
+  capacity: number;
+};
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("en-UG", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Africa/Kampala",
+  }).format(new Date(value));
+}
+
+function formatUGX(value: number) {
+  return `UGX ${value.toLocaleString("en-UG")}`;
+}
+
+export default async function OrganizerEventDetailsPage({
+  params,
+}: {
+  params: Promise<{ eventId: string }>;
+}) {
+  const { eventId } = await params;
+  const supabase = await createClient();
+  const { data: eventData, error: eventError } = await supabase
+    .from("events")
+    .select("id, name, description, venue, starts_at, status, gateway_fee_bearer")
+    .eq("id", eventId)
+    .maybeSingle();
+
+  if (eventError) {
+    return (
+      <section className="organizer-layout" role="alert">
+        <h1>Event details could not be loaded</h1>
+        <p>Refresh the page to try again.</p>
+      </section>
+    );
+  }
+  if (!eventData) notFound();
+
+  const event = eventData as EventRow;
+  const { data: ticketData, error: ticketError } = await supabase
+    .from("ticket_types")
+    .select("id, name, description, price_ugx, capacity")
+    .eq("event_id", event.id)
+    .order("created_at", { ascending: true });
+
+  if (ticketError) {
+    return (
+      <section className="organizer-layout" role="alert">
+        <h1>Ticket types could not be loaded</h1>
+        <p>Refresh the page to try again.</p>
+      </section>
+    );
+  }
+
+  const ticketTypes = (ticketData ?? []) as TicketTypeRow[];
+  return (
+    <section className="organizer-layout details-layout">
+      <Link className="back-link" href="/organizer/events">All events</Link>
+      <div className="details-heading">
+        <div>
+          <p className="eyebrow">{event.status} event</p>
+          <h1>{event.name}</h1>
+          {event.description && <p className="intro">{event.description}</p>}
+        </div>
+        <span className={`status-badge status-${event.status}`}>{event.status}</span>
+      </div>
+
+      <div className="details-grid">
+        <section className="details-card">
+          <h2>Event information</h2>
+          <dl>
+            <div><dt>Date and time</dt><dd>{formatDate(event.starts_at)}</dd></div>
+            <div><dt>Venue</dt><dd>{event.venue}</dd></div>
+            <div>
+              <dt>Gateway processing fee</dt>
+              <dd>{event.gateway_fee_bearer === "buyer" ? "Buyer pays on top" : "Organizer absorbs"}</dd>
+            </div>
+            <div><dt>SMS ticket sales</dt><dd>Not enabled until shortcode approval.</dd></div>
+          </dl>
+        </section>
+
+        <section className="details-card">
+          <h2>Ticket types</h2>
+          {ticketTypes.length === 0 ? (
+            <p>No ticket types have been added to this draft.</p>
+          ) : (
+            <div className="ticket-summary">
+              {ticketTypes.map((ticket) => (
+                <div className="ticket-summary-row" key={ticket.id}>
+                  <div>
+                    <strong>{ticket.name}</strong>
+                    {ticket.description && <span>{ticket.description}</span>}
+                    <span>{ticket.capacity.toLocaleString("en-UG")} tickets configured</span>
+                  </div>
+                  <b>{formatUGX(ticket.price_ugx)}</b>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="details-actions">
+        {event.status === "draft" ? (
+          <Link className="primary-button" href={`/organizer/events/${event.id}/edit`}>Edit draft details</Link>
+        ) : null}
+        <EventStatusControls eventId={event.id} status={event.status} />
+      </div>
+    </section>
+  );
+}
