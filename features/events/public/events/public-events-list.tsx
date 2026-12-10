@@ -44,7 +44,7 @@ export default function PublicEventsList({ events }: { events: PublicEventListIt
     <>
       <div className="public-search">
         <label className="field">
-          <span>Search events</span>
+          <span>Search events on this page</span>
           <div className="public-search-field">
             <Search aria-hidden="true" />
             <input
@@ -52,7 +52,7 @@ export default function PublicEventsList({ events }: { events: PublicEventListIt
               inputMode="search"
               value={query}
               onChange={(change) => setQuery(change.target.value)}
-              placeholder="Search by event name, venue, or details"
+              placeholder="Search this page by name, venue, or details"
               autoComplete="off"
             />
             {query && (

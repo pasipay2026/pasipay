@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import Footer from "@/components/layout/footer";
-import { AuthProvider } from "@/components/layout/auth-provider";
 
 export const metadata: Metadata = {
   title: "PasiPay | Uganda event ticketing",
@@ -17,10 +16,8 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <AuthProvider>
-          {children}
-          <Footer />
-        </AuthProvider>
+        {children}
+        <Footer />
       </body>
     </html>
   );

@@ -1,5 +1,10 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import PaginationControls from "@/components/ui/pagination-controls";
+
+const PAGE_SIZE = 50;
+const MAX_OFFSET = 10_000;
 
 type EventRow = {
   id: string;
@@ -33,12 +38,27 @@ function statusLabel(status: string) {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-export default async function OrganizerEventsPage() {
+export default async function OrganizerEventsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const { page: pageParam } = await searchParams;
+  const requestedPage = Number(pageParam);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
+    ? Math.min(requestedPage, Math.floor(MAX_OFFSET / PAGE_SIZE) + 1)
+    : 1;
+  const offset = (page - 1) * PAGE_SIZE;
   const supabase = await createClient();
-  const { data: eventsData, error: eventsError } = await supabase
+  const { data: eventsData, error: eventsError, count } = await supabase
     .from("events")
-    .select("id, name, starts_at, venue, status")
-    .order("starts_at", { ascending: true });
+    .select("id, name, starts_at, venue, status", { count: "exact" })
+    .order("starts_at", { ascending: true })
+    .order("id", { ascending: true })
+    .range(offset, offset + PAGE_SIZE - 1);
+  if ((count ?? 0) > 0 && offset >= (count ?? 0)) {
+    redirect(`/organizer/events?page=${Math.ceil((count ?? 0) / PAGE_SIZE)}`);
+  }
 
   const events = (eventsData ?? []) as EventRow[];
   let ticketTypes: TicketTypeRow[] = [];
@@ -79,36 +99,45 @@ export default async function OrganizerEventsPage() {
           <Link className="primary-button" href="/organizer/events/new">Create event</Link>
         </div>
       ) : (
-        <div className="event-list" aria-label="Organizer events">
-          {events.map((event) => {
-            const prices = ticketTypes
-              .filter((ticket) => ticket.event_id === event.id)
-              .map((ticket) => ticket.price_ugx);
-            return (
-              <article className="event-list-card" key={event.id}>
-                <div className="event-list-main">
-                  <div className="event-list-heading">
-                    <h2>{event.name}</h2>
-                    <span className={`status-badge status-${event.status}`}>
-                      {statusLabel(event.status)}
-                    </span>
+        <>
+          <div className="event-list" aria-label="Organizer events">
+            {events.map((event) => {
+              const prices = ticketTypes
+                .filter((ticket) => ticket.event_id === event.id)
+                .map((ticket) => ticket.price_ugx);
+              return (
+                <article className="event-list-card" key={event.id}>
+                  <div className="event-list-main">
+                    <div className="event-list-heading">
+                      <h2>{event.name}</h2>
+                      <span className={`status-badge status-${event.status}`}>
+                        {statusLabel(event.status)}
+                      </span>
+                    </div>
+                    <p className="event-meta">{formatDate(event.starts_at)}</p>
+                    <p className="event-meta">{event.venue}</p>
                   </div>
-                  <p className="event-meta">{formatDate(event.starts_at)}</p>
-                  <p className="event-meta">{event.venue}</p>
-                </div>
-                <div className="event-list-actions">
-                  <span className="event-ticket-summary">
-                    {prices.length} ticket {prices.length === 1 ? "type" : "types"}
-                    {prices.length > 0 && ` · ${formatUGX(Math.min(...prices))}+`}
-                  </span>
-                  <Link className="primary-button" href={`/organizer/events/${event.id}`}>
-                    View details
-                  </Link>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                  <div className="event-list-actions">
+                    <span className="event-ticket-summary">
+                      {prices.length} ticket {prices.length === 1 ? "type" : "types"}
+                      {prices.length > 0 && ` · ${formatUGX(Math.min(...prices))}+`}
+                    </span>
+                    <Link className="primary-button" href={`/organizer/events/${event.id}`}>
+                      View details
+                    </Link>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          {(count ?? 0) > PAGE_SIZE && (
+            <PaginationControls
+              href="/organizer/events"
+              page={page}
+              hasNextPage={offset + PAGE_SIZE < (count ?? 0)}
+            />
+          )}
+        </>
       )}
     </section>
   );

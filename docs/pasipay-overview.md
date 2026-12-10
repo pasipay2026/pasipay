@@ -2,7 +2,7 @@
 
 ## Updated concept
 
-**PasiPay** is an event-ticketing software product built under **PasiTechnologies Limited** (an umbrella Ugandan software company that also develops **SomaBridge** for schools and future vertical platforms). PasiPay supports web checkout and two-way SMS ticketing/gate checks (usable without mobile data on basic phones), powered by **Next.js**, **Supabase**, **Vercel**, **Africa’s Talking** (SMS), and **Flutterwave v3 Subaccounts** (T+1 direct split payment settlement).
+**PasiPay** is exclusively an event-ticketing software product built under **PasiTechnologies Limited**. School administration and school-fee payments belong to the separate **SomaBridge** product and are not part of PasiPay. PasiPay supports web checkout and two-way SMS ticketing/gate checks (usable without mobile data on basic phones), powered by **Next.js**, **Supabase**, **Vercel**, **Africa’s Talking** (SMS), and **Flutterwave v3 Subaccounts** (T+1 direct split payment settlement).
 
 ## Visual direction
 
@@ -28,11 +28,10 @@ Use white `#FFFFFF` for the main background, very light warm gray `#F7F7F5` for 
 **5. Product & Technical Caveats:**
 - **Connectivity:** Describe SMS ticketing as *working without mobile data on the user's phone*, not "fully offline," as it requires cellular network coverage and live backend availability.
 - **PDPO Registration:** PasiTechnologies Limited must register with Uganda's Personal Data Protection Office (UGX 100,000/year) and declare both PasiPay and SomaBridge data flows.
-- **Scope Boundary:** Keep SomaBridge, school fees, fuel, retail, and e-commerce completely separate from the PasiPay event-ticketing MVP.
+- **Scope Boundary:** PasiPay handles event ticketing only. School administration and school-fee payments are owned by SomaBridge; neither they nor fuel, retail, e-commerce, or other verticals belong in PasiPay.
 
-## Open Items to Confirm Before Production
+## Provider Status and Production Gate
 
-1. Written confirmation from **Flutterwave Uganda** (`hi@flutterwavego.com`) on marketplace pre-approval and whether collection subaccounts settle straight to MTN/Airtel Mobile Money wallets or require Ugandan bank accounts with branch codes.
-2. Default **fee-bearer configuration** (whether Flutterwave's 3.0% Mobile Money fee is passed to the buyer or absorbed by the organizer).
-3. Resolution of the **attendee security-code conflict** (never expose a recovery secret to ushers during SMS check-ins).
-4. **Africa’s Talking** Uganda shortcode/keyword approval, message rates, and webhook verification.
+Flutterwave marketplace onboarding and supported Ugandan bank/Mobile Money payout destinations, along with Africa’s Talking shared-shortcode configuration, are documented as confirmed in [PASIPAY_PROVIDER_AND_KYC_SPEC.md](./PASIPAY_PROVIDER_AND_KYC_SPEC.md). Fee-bearer and PIN-handling decisions are recorded in [SPEC.md](../SPEC.md).
+
+The application remains sandbox-only. Provider onboarding approval is not authorization to process live transactions; production credentials, compliance checks, and explicit launch sign-off are required before changing that mode.

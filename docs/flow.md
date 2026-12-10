@@ -48,9 +48,9 @@ The SMS experience works without mobile data on the attendee’s phone, but it s
 - The planned first page is the organizer’s event setup page (`/organizer/events/new`), built with typed mock data until backend/provider connections are explicitly requested.
 - Do not add unrequested pages, routes, APIs, database tables, or integrations.
 
-## Before implementing live payments & SMS
+## Provider approval and release mode
 
-First confirm in writing with **Flutterwave Uganda** (`hi@flutterwavego.com`) that PasiTechnologies' merchant account is pre-approved as a marketplace/ticketing platform and whether collection subaccounts support direct Mobile Money wallet payouts or require Ugandan bank accounts. Confirm **Africa’s Talking** Uganda shortcode/keyword approval, pricing, and callback security.
+Provider onboarding, supported Flutterwave payout destinations, and Africa’s Talking shared-shortcode configuration are documented as confirmed in [PASIPAY_PROVIDER_AND_KYC_SPEC.md](./PASIPAY_PROVIDER_AND_KYC_SPEC.md). The current application still runs payment and SMS flows in sandbox mode. Do not enable live transactions until production credentials, compliance checks, and explicit launch sign-off are complete.
 
 ## Immediate next step
 

@@ -727,6 +727,16 @@ export type Database = {
           organizer_net_settled_ugx: string;
         }[];
       };
+      get_organizer_dashboard: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          event_count: number;
+          active_event_count: number;
+          issued_ticket_count: number;
+          used_ticket_count: number;
+          recent_events: Json;
+        }[];
+      };
       check_ticket_with_code: {
         Args: {
           p_ticket_code: string;

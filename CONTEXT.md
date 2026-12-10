@@ -6,7 +6,7 @@ This file contains persistent project rules for AI agents and contributors. Read
 
 PasiPay is an Uganda-focused event-ticketing software product developed and operated by **PasiTechnologies Limited**. Public attendees can browse and buy tickets without signing up. Signed-up users become Organizers by default. Organizers create and manage events, complete KYC verification to activate split payouts, and register Ushers; Ushers check tickets online or by SMS; Admins have read-only platform visibility; the Chief Admin manages Admin accounts and KYC/payout governance.
 
-The first release is event ticketing only. Other PasiTechnologies products (such as SomaBridge for schools) and future verticals (retail, fuel, e-commerce) are strictly out of MVP scope and must remain separate in code, database, and accounting.
+PasiPay is exclusively an event-ticketing product. School administration and school-fee payments belong to SomaBridge and must not be added to PasiPay. Other products and verticals (including retail, fuel, and e-commerce) must also remain separate in code, database, and accounting.
 
 PasiPay operates strictly as a **software platform and disclosed commercial agent** using **Flutterwave (v3 Subaccounts)** for automatic T+1 split payment settlement and **Africa’s Talking** for SMS. PasiTechnologies Limited does not hold customer or organizer funds.
 
@@ -22,8 +22,9 @@ Use the following stack unless the user explicitly changes it or the existing re
 - **Tailwind CSS** for component styling and responsive layouts.
 - **Supabase** for PostgreSQL, authentication, and Row Level Security (RLS).
 - **Vercel** for hosting and deployment.
-- **Flutterwave (v3 Subaccounts / Split Payments)** for UGX payment collection and automatic T+1 direct split settlement, after Uganda marketplace pre-approval and subaccount destination rules are confirmed.
-- **Africa’s Talking** for SMS APIs and related messaging services, after Uganda-specific service availability, shortcode approval, pricing, and terms are confirmed.
+- **Flutterwave (v3 Subaccounts / Split Payments)** for UGX payment collection and automatic T+1 direct split settlement. Marketplace approval and supported Ugandan bank/Mobile Money destinations are documented as confirmed in `docs/PASIPAY_PROVIDER_AND_KYC_SPEC.md`.
+- **Africa’s Talking** for SMS APIs and related messaging services. The shared shortcode, sender ID, and pricing are documented as confirmed in `docs/PASIPAY_PROVIDER_AND_KYC_SPEC.md`.
+- **Current release mode:** Payment and SMS integrations remain sandbox-only. Provider onboarding approval does not authorize live transactions; production credentials and explicit compliance/launch sign-off are still required.
 - **Lucide React** for interface icons. Use its consistent outline/line icon style, normally at Lucide’s standard stroke weight. Do not mix icon libraries, use emoji as interface icons, or draw ad hoc icon glyphs.
 
 Do not expose Supabase service-role credentials, Flutterwave secret keys/webhook hashes, or Africa's Talking secrets in browser code. Keep business rules in typed server-side modules or database functions rather than duplicating them in page components.
@@ -48,7 +49,7 @@ Suggested MVP delivery sequence, not blanket authorization to build all of it:
 4. Usher ticket-check page.
 5. Organizer sales, ticket, usher, and split-settlement tracking pages.
 6. Admin and Chief Admin operations pages (including KYC approval queue and dispute notifications).
-7. Provider-backed Africa’s Talking SMS and Flutterwave split-payment integrations after commercial and compliance checks are confirmed.
+7. Keep provider integrations in sandbox until production credentials, compliance checks, and explicit live-launch approval are complete.
 
 ## 4. Mock data before database connection
 
@@ -200,5 +201,6 @@ For a page-specific task:
 - Building the whole application or multiple pages in one task.
 - Adding real payment, split-settlement, or SMS integration before provider details and authorization are confirmed.
 - Changing roles, fees, ticket replacement policy, check-in security rules, or admin permissions in contradiction to `SPEC.md`.
-- Adding other PasiTechnologies products (such as SomaBridge) or verticals beyond event ticketing into PasiPay.
+- Adding school administration or school-fee payments to PasiPay; those belong to SomaBridge.
+- Adding other PasiTechnologies products or verticals beyond event ticketing into PasiPay.
 - Changing tests or test assertions to make a failing implementation appear successful.

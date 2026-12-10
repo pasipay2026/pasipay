@@ -116,7 +116,26 @@ export default function CheckoutForm({ eventId, tickets, feeBearer }: Props) {
   useEffect(() => {
     if (!reservation || paymentState === "paid" || paymentState === "expired") return;
     let active = true;
+    let checking = false;
+    let timer: number | undefined;
+    let delay = 3000;
+
+    const scheduleNextCheck = () => {
+      if (active) {
+        timer = window.setTimeout(() => void checkStatus(), delay);
+      }
+    };
+
     const checkStatus = async () => {
+      if (!active || checking) return;
+      if (document.visibilityState === "hidden") {
+        delay = Math.min(delay * 2, 15000);
+        scheduleNextCheck();
+        return;
+      }
+
+      checking = true;
+      let terminal = false;
       try {
         const response = await fetch(
           `/api/v1/public/orders/${encodeURIComponent(reservation.order_reference)}`,
@@ -129,18 +148,39 @@ export default function CheckoutForm({ eventId, tickets, feeBearer }: Props) {
         }
         if (!active) return;
         const status = payload.data.status;
-        if (status === "paid") setPaymentState("paid");
-        else if (status === "expired" || status === "disputed" || status === "failed") setPaymentState("expired");
+        if (status === "paid") {
+          terminal = true;
+          setPaymentState("paid");
+        } else if (status === "expired" || status === "disputed" || status === "failed") {
+          terminal = true;
+          setPaymentState("expired");
+        } else {
+          delay = Math.min(delay * 1.5, 15000);
+        }
         setStatusError(false);
       } catch {
-        if (active) setStatusError(true);
+        if (active) {
+          setStatusError(true);
+          delay = Math.min(delay * 2, 15000);
+        }
+      } finally {
+        checking = false;
+        if (!terminal) scheduleNextCheck();
       }
     };
-    const interval = window.setInterval(() => void checkStatus(), 3000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      if (timer !== undefined) window.clearTimeout(timer);
+      void checkStatus();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     void checkStatus();
     return () => {
       active = false;
-      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [paymentState, reservation]);
 

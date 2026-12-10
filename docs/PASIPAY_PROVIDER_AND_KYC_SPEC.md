@@ -22,6 +22,9 @@
 * **Outbound Sender ID:** Registered Alphanumeric Sender ID `PASIPAY` for one-way ticket receipts and alerts.
 * **Connectivity Framing:** Always describe SMS ticketing and gate checking as *working without mobile data on the attendee's/usher's phone*—never describe it as "fully offline," as cellular network coverage and PasiPay's backend API must remain reachable.
 
+### 1.3 Current Integration Mode — Sandbox Only
+Provider onboarding and routing approvals do not authorize live processing. The current application must use sandbox payment and SMS flows only. Production credentials and live provider configuration remain disabled until compliance requirements and an explicit production launch checklist are approved.
+
 ---
 
 ## 2. Flutterwave Split-Payment & Fiscal Architecture

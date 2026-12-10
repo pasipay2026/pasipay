@@ -2,7 +2,7 @@
 
 ## Corporate & System Context
 
-**PasiPay** is an event-ticketing software product owned and operated by **PasiTechnologies Limited** in Uganda. It is built as a modular, single-vertical MVP—completely separate from **SomaBridge** and future PasiTechnologies products.
+**PasiPay** is an event-ticketing software product owned and operated by **PasiTechnologies Limited** in Uganda. It is built as a single-vertical product, completely separate from **SomaBridge**. School administration and school-fee payments belong to SomaBridge, not PasiPay.
 
 Use white `#FFFFFF` backgrounds, very light warm gray `#F7F7F5` cards/sections, near-black `#171717` text, dark gray `#5A5A5A` secondary text, orange `#E87524` primary actions, deep orange `#C95712` pressed/hover states, dark green `#187A45` success text, pale green `#EAF5EE` success backgrounds, and light gray `#E4E4E1` borders.
 
@@ -47,5 +47,5 @@ Usher Check (Web/SMS) ──> API ──> Atomically Mark Ticket Used ──> Re
 3. **Build public event browsing and guest checkout (`/events`, `/checkout/[eventId]`)** with disclosed Organizer seller details.
 4. **Build the Usher ticket-check page (`/usher`)** with atomic one-time check-in logic.
 5. **Connect Supabase database, RLS policies, and append-only ledger.**
-6. **Integrate Flutterwave v3 Subaccounts/webhooks and Africa’s Talking SMS** once Uganda marketplace pre-approval, subaccount destination rules, and shortcode approvals are confirmed in writing.
+6. **Keep Flutterwave and Africa’s Talking integrations sandbox-only.** Their onboarding and routing approvals are documented as confirmed; production credentials and live processing still require separate compliance and launch sign-off.
 7. **Build Admin & Chief Admin oversight, KYC approval queue, and audit log pages** before live pilot launch.

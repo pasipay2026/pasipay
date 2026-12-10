@@ -1,15 +1,35 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import PaginationControls from "@/components/ui/pagination-controls";
 import PublicEventsList from "./public-events-list";
 
-export default async function PublicEventsPage() {
+const PAGE_SIZE = 24;
+const MAX_OFFSET = 10_000;
+
+export default async function PublicEventsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const { page: pageParam } = await searchParams;
+  const requestedPage = Number(pageParam);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
+    ? Math.min(requestedPage, Math.floor(MAX_OFFSET / PAGE_SIZE) + 1)
+    : 1;
+  const offset = (page - 1) * PAGE_SIZE;
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const { data, error, count } = await supabase
     .from("public_events")
-    .select("id, name, description, venue, starts_at")
-    .order("starts_at", { ascending: true });
+    .select("id, name, description, venue, starts_at", { count: "exact" })
+    .order("starts_at", { ascending: true })
+    .order("id", { ascending: true })
+    .range(offset, offset + PAGE_SIZE - 1);
+  if ((count ?? 0) > 0 && offset >= (count ?? 0)) {
+    redirect(`/events?page=${Math.ceil((count ?? 0) / PAGE_SIZE)}`);
+  }
 
   return (
     <main className="page-shell">
@@ -30,7 +50,16 @@ export default async function PublicEventsPage() {
             <p>Refresh the page to try again.</p>
           </div>
         ) : (
-          <PublicEventsList events={data ?? []} />
+          <>
+            <PublicEventsList events={data ?? []} />
+            {(count ?? 0) > PAGE_SIZE && (
+              <PaginationControls
+                href="/events"
+                page={page}
+                hasNextPage={offset + PAGE_SIZE < (count ?? 0)}
+              />
+            )}
+          </>
         )}
       </section>
     </main>

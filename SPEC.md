@@ -42,7 +42,7 @@ Every signed-up account starts as an **Organizer**. A public attendee does not s
 
 - Use a role enum or constrained role table: `organizer`, `usher`, `admin`, `chief_admin`. Guest attendees are not auth users.
 - An Organizer may have Ushers scoped to their events. Enforce event scope in every query and mutation.
-- Organizer registration of an Usher requires name and a system-generated temporary password containing five alphanumeric characters, matching the request. Store only a strong password hash. Force password change on first login; rate-limit and lock out repeated attempts. **Five characters is weak for a reusable password and must be revisited before production.**
+- Organizers invite Ushers through a one-time invitation link scoped to the Organizer's events. Deliver invitation links securely and assign the Usher role server-side. This supersedes the earlier temporary-password proposal.
 - Organizers may draft and configure events immediately, but **live split-payout activation is gated behind KYC verification** (valid National ID/Passport/Driving Permit for individuals; Certificate of Incorporation, URA TIN, and Directors' IDs for businesses) and name-matched payout destination details (`POST /v3/subaccounts`).
 - Admins are read-only for business records: they cannot create, edit, suspend events; register Ushers or Admins; create or alter tickets; or check tickets.
 - Chief Admin has the same business-data restrictions as Admin and may register/change Admin roles and manage compliance/payout governance. Do not add user impersonation unless separately approved.
@@ -62,13 +62,13 @@ No ticket is issued on a client-side claim of payment. Payment callbacks must be
 
 ### 3.3 SMS purchase
 
-Attendee sends a documented event/ticket request to the approved Africa’s Talking route → PasiPay validates event/tier/capacity → initiates payment / replies with purchase instructions → issues a ticket only after confirmed Flutterwave payment → sends ticket details by SMS. Exact SMS grammar and whether Mobile Money is initiated via STK/USSD push or manual instructions remain provider/product decisions.
+Attendee sends a documented event/ticket request to the Africa’s Talking route → PasiPay validates event/tier/capacity → initiates payment / replies with purchase instructions → issues a ticket only after confirmed Flutterwave payment → sends ticket details by SMS. The approved command grammar is documented in `docs/PASIPAY_PROVIDER_AND_KYC_SPEC.md`. Current payment and SMS execution remains sandbox-only; a sandbox confirmation is not a real purchase.
 
 ### 3.4 Ticket checking
 
 An authorized Usher checks a ticket from the website or via SMS. Both channels call the same backend verification operation. On a valid first check, a database transaction changes ticket status from `active` to `used`, records event, usher, time, and channel, and returns the ticket ID and type. A second check returns `already_used`; an unknown or invalid ticket returns `not_found`/`invalid` without changing state.
 
-The requested SMS response also includes the attendee-entered security code. This creates a security conflict if that same code is used to authenticate ownership or recover/replace tickets. See decisions required below; do not expose a recovery secret to Ushers by default.
+When PIN confirmation is requested, the Usher receives only a match/no-match result. Never return or display the attendee's raw security code.
 
 ### 3.5 Lost-ticket replacement
 
@@ -329,7 +329,7 @@ Webhook security must verify Flutterwave's secret hash (`verif-hash`) and confir
 | `GET /api/v1/organizer/events/:id/transactions` | View orders, payment states, and T+1 split settlement status |
 | `GET /api/v1/organizer/events/:id/revenue` | Show gross face value, PasiPay commission, gateway fees, and net settled to subaccount |
 | `GET /api/v1/organizer/events/:id/ushers` | List own event Ushers |
-| `POST /api/v1/organizer/events/:id/ushers` | Create Usher identity/assignment; return one-time temporary credential only once |
+| `POST /api/v1/organizer/events/:id/ushers` | Create a scoped Usher invitation; return the one-time invitation URL |
 | `POST /api/v1/organizer/ushers/:id/revoke` | Revoke access |
 
 ### Usher
@@ -340,7 +340,7 @@ Webhook security must verify Flutterwave's secret hash (`verif-hash`) and confir
 | `GET /api/v1/usher/events/:eventId/check-ins` | View permitted used-ticket ID/type records for assigned event(s) |
 | `POST /api/v1/usher/password/change` | Change temporary password at first login |
 
-The SMS check command must resolve the sender phone to an active Usher assignment. Exact command syntax/shortcode approval is a launch dependency. Do not allow an arbitrary public number to check tickets.
+The SMS check command must resolve the sender phone to an active Usher assignment. Use the approved command syntax in `docs/PASIPAY_PROVIDER_AND_KYC_SPEC.md`; do not allow an arbitrary public number to check tickets. Provider route approval does not change the sandbox-only release mode.
 
 ### Admin and Chief Admin
 
@@ -439,28 +439,26 @@ Use a shared responsive Next.js App Router shell, Tailwind design tokens, access
 2. Define Supabase migrations, RLS policy plan, role bootstrap and local/dev environment.
 3. Build only the requested page at a time; first is Organizer event creation (`/organizer/events/new`).
 4. Implement event/ticket setup, KYC payout setup, and draft/activation behavior with typed mock data before live payments.
-5. Add guest checkout and Flutterwave split-payment abstraction after Flutterwave Uganda marketplace pre-approval, subaccount destination rules (bank vs. MoMo), and fee-bearer configuration are confirmed.
+5. Keep guest checkout and Flutterwave payment execution sandbox-only. The provider approval and destination decisions are recorded in `docs/PASIPAY_PROVIDER_AND_KYC_SPEC.md`; they do not enable production transactions.
 6. Add ticket delivery, usher web/SMS check paths, replacement flow, dispute webhooks, and reconciliation ledger.
 7. Build Admin/Chief Admin read-only operations, KYC approval queue, and audited privileged actions before a live pilot.
 
-Do not implement SomaBridge (schools), retail, fuel, e-commerce, or multi-vertical abstraction in the PasiPay MVP codebase.
+PasiPay is exclusively for event ticketing. School administration and school-fee payments belong to SomaBridge and must not be implemented in PasiPay. Do not implement retail, fuel, e-commerce, or multi-vertical abstraction in the PasiPay codebase.
 
-## 9. Decisions still required before production implementation
+## 9. Remaining production decisions and launch gates
 
-1. **Flutterwave Uganda Subaccount Destination & Marketplace Pre-Approval:** Confirm in writing with Flutterwave Uganda (`hi@flutterwavego.com`) that PasiTechnologies' merchant account is pre-approved as a marketplace/ticketing platform and whether collection subaccounts can settle directly to MTN/Airtel Mobile Money wallets or require Ugandan bank accounts (with branch codes).
-2. **Fee Bearer Model — Resolved:** The Organizer chooses the gateway-processing-fee bearer per event during event setup. The current Mobile Money model is documented under the confirmed implementation decisions.
-3. **Security code conflict:** The attendee’s security code is requested both for ticket replacement and to be returned to the usher in the SMS check response. Returning a recovery secret undermines its secrecy. Decide whether the usher should instead enter the code and receive only “match/no match,” or whether the attendee code is a non-secret confirmation value.
-4. **Check-failure & dispute alerts:** Define what counts as a check failure, deduplication/escalation windows, and automated event/payout freeze rules when `charge.dispute.create` webhooks arrive.
-5. **Security code policy:** Choose length/format, confirmation during checkout, hashing algorithm, failed-attempt limits, reset/recovery procedure, and whether it is entered online and via SMS.
-6. **Ticket capacity reservation:** Choose reservation expiry and cancellation behavior for unpaid checkout sessions.
-7. **Ticket replacement fee:** Set fee, collection method via Flutterwave, phone matching rules, whether code alone is sufficient, and behavior if fee payment succeeds but SMS delivery fails.
-8. **Usher account model:** Confirm whether a single Usher can serve several events/organizers and whether the 5-character temporary password must be replaced at first login (recommended).
-9. **Organizer edit/suspend limits:** Define which event/ticket fields may change after sales begin, and what happens to sold tickets when an event is suspended, cancelled, or rescheduled.
-10. **Admin data visibility & Africa’s Talking shortcode:** Specify Admin PII visibility boundaries and confirm Africa’s Talking Uganda SMS setup, shortcode/keyword approval, callback security, and commercial terms.
+Flutterwave marketplace approval, Ugandan bank/Mobile Money subaccount destinations, Africa’s Talking shared-shortcode configuration, fee-bearer rules, PIN handling, 15-minute reservations, and invitation-based Usher access are documented as confirmed. These approvals do not enable live processing: the current release remains sandbox-only.
+
+1. **Live launch authorization:** Keep production credentials and live provider configuration disabled until compliance, operational readiness, and explicit launch sign-off are complete.
+2. **Check-failure & dispute escalation:** Confirm operational definitions, escalation windows, and who can authorize event/payout freezes. The production roadmap documents proposed automated thresholds.
+3. **Ticket replacement fee and recovery:** Confirm the final fee and failure/delivery behavior, including a successful fee payment followed by failed SMS delivery.
+4. **Organizer event changes:** Define which fields may change after sales and the cancellation/rescheduling/refund behavior.
+5. **Admin data visibility:** Confirm any PII access beyond the data-minimized API contract.
+6. **Production compliance operations:** Complete PDPO, EFRIS, retention, support, reconciliation, and incident-response launch requirements.
 
 ## 10. Source decisions captured from project discussion
 
-- **Corporate Umbrella:** PasiTechnologies Limited is the parent software company; PasiPay is its event-ticketing product (kept strictly separate in code and accounting from SomaBridge and future products).
+- **Product boundary:** PasiTechnologies Limited is the parent software company; PasiPay is exclusively its event-ticketing product. School administration and school-fee payments are SomaBridge's responsibility and must remain strictly separate in code, database, and accounting.
 - **Payment Architecture (Scenario B):** PasiPay uses **Flutterwave v3 Subaccounts** with **automatic T+1 direct split settlement**—Flutterwave settles the organizer's share directly to their KYC-verified account and routes only PasiPay's commission to PasiTechnologies Limited. PasiPay does not hold custodial organizer funds.
 - **Disclosed Agency & URA Compliance:** PasiTechnologies acts strictly as a disclosed commercial agent; checkout and receipts display the Organizer's legal name, and EFRIS invoices are issued only for PasiPay's commission.
 - **KYC & Dispute Guardrails:** Organizers complete KYC verification before subaccount payout activation; Organizer agreements include refund indemnity and cross-event offset clauses.
@@ -472,11 +470,11 @@ Do not implement SomaBridge (schools), retail, fuel, e-commerce, or multi-vertic
 ### Implementation decisions confirmed by the user
 
 - Start with a local Supabase project. Email/password signup requires a name and assigns the Organizer role server-side; local email confirmation is off, while production confirmation is on.
-- Usher access is provided through an invitation link, superseding the five-character temporary-password proposal above.
+- Usher access is provided through a one-time invitation link; do not generate or deliver temporary passwords.
 - Guest checkout reservations expire after 15 minutes.
 - The Organizer chooses the gateway-processing-fee bearer for each event during setup. For ticket face value `F` UGX, the platform commission is `round(F × 7%)` and the modeled Uganda Mobile Money processing fee is `round(F × 3%)`, each rounded to the nearest whole UGX. Buyer-borne fees are added to the buyer's total; Organizer-borne fees are deducted from the Organizer's allocation. The processing fee is not part of PasiPay's commission. This release offers Mobile Money checkout only.
 - Attendee security codes are six numeric digits, stored only as salted hashes. Limit verification to five attempts per 15 minutes; recovery must use phone verification. Ushers receive only a match/no-match result and never see the code.
-- Payments and SMS must remain sandbox-only until provider and compliance approvals are complete. Do not add production provider credentials or claim a sandbox payment is a real purchase.
+- Payments and SMS remain sandbox-only for this release, even though provider onboarding and routing approvals are documented as confirmed. Do not add production provider credentials, enable live processing, or describe a sandbox payment as a real purchase without separate compliance and launch sign-off.
 - KYC documents use private storage, Chief Admin-only review access, 5-minute signed review URLs, and the 7-year verified / 30-day rejected retention schedule documented in `docs/PASIPAY_PROVIDER_AND_KYC_SPEC.md`.
 
 ## 11. Visual and interaction direction

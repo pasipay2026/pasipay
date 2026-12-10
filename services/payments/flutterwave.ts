@@ -6,6 +6,13 @@ export type FlutterwaveDestination =
   | { destinationType: "mtn_momo"; accountBank: "MTN"; accountNumber: string }
   | { destinationType: "airtel_momo"; accountBank: "AIRTEL"; accountNumber: string };
 
+export class FlutterwaveRequestError extends Error {
+  constructor(readonly status: number) {
+    super("Flutterwave request failed.");
+    this.name = "FlutterwaveRequestError";
+  }
+}
+
 export function flutterwaveIsConfigured() {
   const secret = process.env.FLW_SECRET_KEY;
   const publicKey = process.env.FLW_PUBLIC_KEY;
@@ -14,8 +21,10 @@ export function flutterwaveIsConfigured() {
     process.env.FLW_ENVIRONMENT === "sandbox"
       && secret
       && secret.startsWith("FLWSECK_TEST-")
+      && secret !== "FLWSECK_TEST-replace-me"
       && publicKey
       && publicKey.startsWith("FLWPUBK_TEST-")
+      && publicKey !== "FLWPUBK_TEST-replace-me"
       && webhookHash
       && webhookHash !== "replace-with-flutterwave-verif-hash",
   );
@@ -86,7 +95,7 @@ async function flutterwaveRequest(path: string, init: RequestInit) {
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error("Flutterwave request failed.");
+    throw new FlutterwaveRequestError(response.status);
   }
   return payload;
 }

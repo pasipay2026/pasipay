@@ -98,7 +98,7 @@ export default async function OrganizerEventDetailsPage({
               <dt>Gateway processing fee</dt>
               <dd>{event.gateway_fee_bearer === "buyer" ? "Buyer pays on top" : "Organizer absorbs"}</dd>
             </div>
-            <div><dt>SMS ticket sales</dt><dd>Not enabled until shortcode approval.</dd></div>
+            <div><dt>SMS ticket sales</dt><dd>Sandbox only; live SMS sales are not enabled.</dd></div>
           </dl>
         </section>
 

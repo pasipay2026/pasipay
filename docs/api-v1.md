@@ -2,6 +2,8 @@
 
 Route handlers live under `/api/v1`. Successful responses use `{ "data": ... }`; errors use `{ "error": { "code": "...", "message": "..." } }`. Responses are not cached. List endpoints accept `limit` and `offset` (default 25, maximum 100; public events maximum 50) and return pagination metadata.
 
+**Release mode:** Provider onboarding and routing approvals are documented in [PASIPAY_PROVIDER_AND_KYC_SPEC.md](./PASIPAY_PROVIDER_AND_KYC_SPEC.md), but payment and SMS execution remains sandbox-only. Do not use production credentials or treat sandbox confirmations as real transactions without separate compliance and live-launch approval.
+
 All authenticated routes enforce the signed-in profile role and active status on the server. Database RLS/RPC checks remain in force. Ticket and finance APIs omit buyer phone numbers, security codes, ticket codes, and provider callback payloads unless strictly required.
 
 ## Authentication
@@ -34,7 +36,7 @@ The Organizer selects the gateway-fee bearer for each event. For ticket face val
 |---|---|
 | `GET /organizer/dashboard` | Event counts and append-only ledger totals |
 | `GET, POST /organizer/payout-account` | Read own masked payout/KYC summary; submit multipart identity, payout, and private KYC documents |
-| `GET, POST /organizer/events` | List owned events; create a draft with ticket types and gateway-fee bearer (`POST` requires `Idempotency-Key`) |
+| `GET, POST /organizer/events` | List owned events; create a draft with ticket types and gateway-fee bearer (`POST` requires `Idempotency-Key`; database creation failures return `503`, invalid input returns `400`) |
 | `GET, PATCH /organizer/events/:id` | Read event and ticket types; update complete draft details only |
 | `POST /organizer/events/:id/activate` | Activate only with database-verified KYC and payout destination |
 | `POST /organizer/events/:id/suspend` | Stop new sales for an active owned event |

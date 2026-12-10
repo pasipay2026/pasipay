@@ -18,6 +18,7 @@ import {
   detectUgandaMobileNetwork,
   createSandboxSubaccount,
   flutterwaveIsConfigured,
+  FlutterwaveRequestError,
   initiateSandboxMobileMoneyCharge,
   initiateSandboxFlutterwaveRefund,
   payoutNameMatchScore,
@@ -1619,7 +1620,13 @@ async function dispatch(request: Request, method: string) {
       p_ticket_types: input.ticketTypes,
       p_idempotency_key: idempotencyKey,
     });
-    if (error || !data) return apiError("EVENT_CREATE_FAILED", "The event draft could not be created.", 400);
+    if (error || !data) {
+      console.error("Organizer event draft RPC failed", {
+        request_id: requestId(request),
+        error_code: error?.code ?? null,
+      });
+      return apiError("EVENT_CREATE_FAILED", "The event draft could not be created. Please try again.", 503);
+    }
     return apiSuccess({ id: data, status: "draft" }, 201);
   }
 
@@ -2430,7 +2437,22 @@ async function dispatch(request: Request, method: string) {
         accountBank: payout.payout_bank_code,
         accountNumber,
       });
-    } catch {
+    } catch (error) {
+      const upstreamStatus = error instanceof FlutterwaveRequestError ? error.status : null;
+      console.error("Flutterwave payout-account resolution failed", {
+        request_id: requestId(request),
+        upstream_status: upstreamStatus,
+      });
+      if (upstreamStatus === 401 || upstreamStatus === 403) {
+        return unavailable("Sandbox Flutterwave credentials were rejected. Check the server-side sandbox configuration.");
+      }
+      if (upstreamStatus === 400 || upstreamStatus === 422) {
+        return apiError(
+          "PAYOUT_DESTINATION_REJECTED",
+          "Flutterwave rejected the payout destination. Check the bank or operator code and account details.",
+          422,
+        );
+      }
       return apiError("PAYOUT_ACCOUNT_RESOLUTION_FAILED", "Flutterwave could not verify the payout destination.", 502);
     }
     const resolutionData = isRecord(resolution) && isRecord(resolution.data) ? resolution.data : null;

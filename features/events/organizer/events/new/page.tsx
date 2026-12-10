@@ -42,7 +42,7 @@ export default function EventSetupPage() {
   const [draftStatus, setDraftStatus] = useState<DraftStatus>("loading");
   const [draftStatusMessage, setDraftStatusMessage] = useState("");
   const [draftRetryAction, setDraftRetryAction] = useState<DraftRetryAction>(null);
-  const eventCreateKey = useRef<string | null>(null);
+  const eventCreateRequest = useRef<{ body: string; key: string } | null>(null);
 
   useEffect(() => {
     loadDraft();
@@ -172,25 +172,31 @@ export default function EventSetupPage() {
     setSaveError("");
 
     try {
-      eventCreateKey.current ??= crypto.randomUUID();
+      const body = JSON.stringify({
+        name: form.eventName.trim(),
+        description: form.description.trim() || null,
+        venue: form.venue.trim(),
+        starts_at: new Date(`${form.date}T${form.time}`).toISOString(),
+        gateway_fee_bearer: form.gatewayFeeBearer,
+        ticket_types: form.tickets.map((ticket) => ({
+          name: ticket.name.trim(),
+          price_ugx: Number(ticket.price),
+          capacity: Number(ticket.capacity),
+        })),
+      });
+      let createRequest = eventCreateRequest.current;
+      if (!createRequest || createRequest.body !== body) {
+        createRequest = { body, key: crypto.randomUUID() };
+        eventCreateRequest.current = createRequest;
+      }
+
       const response = await fetch("/api/v1/organizer/events", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": eventCreateKey.current,
+          "Idempotency-Key": createRequest.key,
         },
-        body: JSON.stringify({
-          name: form.eventName.trim(),
-          description: form.description.trim() || null,
-          venue: form.venue.trim(),
-          starts_at: new Date(`${form.date}T${form.time}`).toISOString(),
-          gateway_fee_bearer: form.gatewayFeeBearer,
-          ticket_types: form.tickets.map((ticket) => ({
-            name: ticket.name.trim(),
-            price_ugx: Number(ticket.price),
-            capacity: Number(ticket.capacity),
-          })),
-        }),
+        body,
       });
       const result: unknown = await response.json();
 
@@ -276,7 +282,7 @@ export default function EventSetupPage() {
                   <dt>Gateway processing fee</dt>
                   <dd>{form.gatewayFeeBearer === "buyer" ? "Added to the buyer's checkout total" : "Absorbed by the Organizer"}</dd>
                 </div>
-                <div><dt>SMS ticket sales</dt><dd>Not enabled until shortcode approval.</dd></div>
+                <div><dt>SMS ticket sales</dt><dd>Sandbox only; live SMS sales are not enabled.</dd></div>
               </dl>
             </div>
 
