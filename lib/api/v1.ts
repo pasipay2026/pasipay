@@ -58,7 +58,7 @@ export async function requireUser(
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("id, full_name, role, status, must_change_password")
+    .select("id, full_name, phone_e164, role, status, must_change_password")
     .eq("id", authData.user.id)
     .maybeSingle();
 
@@ -83,6 +83,7 @@ export async function requireUser(
         id: profile.id,
         name: profile.full_name,
         email: authData.user.email,
+        phone: profile.phone_e164,
         role: profile.role,
         mustChangePassword: profile.must_change_password,
       },
@@ -99,7 +100,11 @@ export async function enforceRateLimit(
 ) {
   const admin = createAdminClient();
   if (!admin) {
-    return apiError("RATE_LIMIT_UNAVAILABLE", "This operation is temporarily unavailable.", 503);
+    return apiError(
+      "RATE_LIMIT_CONFIGURATION_MISSING",
+      "This operation is temporarily unavailable because server-side rate limiting is not configured.",
+      503,
+    );
   }
 
   const forwarded = request.headers.get("x-vercel-forwarded-for")
@@ -115,7 +120,11 @@ export async function enforceRateLimit(
   });
 
   if (error) {
-    return apiError("RATE_LIMIT_UNAVAILABLE", "This operation is temporarily unavailable.", 503);
+    return apiError(
+      "RATE_LIMIT_UNAVAILABLE",
+      "This operation is temporarily unavailable because the server-side rate limiter could not be reached. Check the Supabase service key and consume_api_rate_limit database function.",
+      503,
+    );
   }
   if (!data) {
     return apiError("RATE_LIMITED", "Too many requests. Wait before trying again.", 429);
@@ -140,5 +149,5 @@ export function isUuid(value: string) {
 }
 
 export function isApiRole(role: string): role is OperationalRole {
-  return role === "organizer" || role === "usher" || role === "admin" || role === "chief_admin";
+  return role === "attendee" || role === "organizer" || role === "usher" || role === "admin" || role === "chief_admin";
 }

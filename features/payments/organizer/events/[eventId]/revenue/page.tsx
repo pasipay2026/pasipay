@@ -37,8 +37,8 @@ export default async function OrganizerEventRevenuePage({
       </header>
 
       <section className="organizer-layout">
-        <Link className="back-link" href={`/organizer/events/${eventId}`}>
-          <ArrowLeft aria-hidden="true" /> Event details
+        <Link className="back-link" href={`/organizer/events/${eventId}`} aria-label="Back to event details" title="Back to event details">
+          <ArrowLeft aria-hidden="true" />
         </Link>
         <div className="organizer-heading">
           <div>
@@ -65,7 +65,7 @@ export default async function OrganizerEventRevenuePage({
                 <strong>{formatUGX(revenue.platform_commission_ugx)}</strong>
               </div>
               <div className="metric-card">
-                <span>Mobile Money processing-fee allocation</span>
+                <span>Pesapal fees reconciled</span>
                 <strong>{formatUGX(revenue.provider_fee_ugx)}</strong>
               </div>
               <div className="metric-card">
@@ -73,7 +73,7 @@ export default async function OrganizerEventRevenuePage({
                 <strong>{formatUGX(revenue.organizer_net_allocated_ugx)}</strong>
               </div>
               <div className="metric-card metric-card-success">
-                <span>Net confirmed settled to Organizer</span>
+                <span>Paid to Organizer</span>
                 <strong>{formatUGX(revenue.organizer_net_settled_ugx)}</strong>
               </div>
             </div>
@@ -81,9 +81,8 @@ export default async function OrganizerEventRevenuePage({
             <section className="details-card">
               <h2>Settlement model</h2>
               <p className="mt-2 text-sm leading-6 text-[#5A5A5A]">
-                Flutterwave settles the Organizer's share directly to the verified payout subaccount on the T+1 schedule.
-                The settlement total includes only transactions with a confirmed split-settlement status.
-                PasiPay does not hold Organizer funds or offer manual withdrawals.
+                Pesapal collects ticket proceeds into PasiPay's merchant account. The Organizer's allocation is paid manually
+                after the event and Pesapal settlement are reconciled, with separate Chief Admin request and approval.
               </p>
               <Link className="secondary-button mt-4 inline-flex" href={`/organizer/events/${eventId}/transactions`}>
                 View transactions

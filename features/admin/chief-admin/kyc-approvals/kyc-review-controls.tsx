@@ -19,7 +19,6 @@ export function KycReviewControls({
 }) {
   const [documents, setDocuments] = useState<ReviewDocument[]>([]);
   const [reason, setReason] = useState("");
-  const [nameMatchOverride, setNameMatchOverride] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -57,7 +56,6 @@ export function KycReviewControls({
         body: JSON.stringify({
           status: decision,
           reason,
-          name_match_override: nameMatchOverride,
         }),
       });
       const result = await response.json();
@@ -66,9 +64,8 @@ export function KycReviewControls({
         return;
       }
       setMessage(decision === "verified"
-        ? `Approved. Name match: ${result.data.name_match_score}%.`
+        ? "KYC approved after manual document review."
         : "KYC submission rejected and retention cleanup scheduled.");
-      if (decision === "verified") setNameMatchOverride(false);
     } catch {
       setError("The KYC review service could not be reached.");
     } finally {
@@ -95,7 +92,7 @@ export function KycReviewControls({
               disabled={busy || status === "suspended"}
               className="rounded-lg bg-[#187A45] px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
             >
-              Approve and provision
+              Approve KYC
             </button>
             <button
               type="button"
@@ -117,18 +114,8 @@ export function KycReviewControls({
             rows={2}
             maxLength={1000}
             className="w-full rounded-lg border border-[#E4E4E1] p-3 font-normal"
-            placeholder="Required for rejection or a below-threshold name-match override."
+            placeholder="Reason for rejection or optional approval notes."
           />
-        </label>
-      )}
-      {status !== "verified" && (
-        <label className="flex items-center gap-2 text-sm text-[#5A5A5A]">
-          <input
-            type="checkbox"
-            checked={nameMatchOverride}
-            onChange={(event) => setNameMatchOverride(event.target.checked)}
-          />
-          Override a payout-name match below 85% (beneficial-ownership evidence and notes required)
         </label>
       )}
       {documents.length > 0 && (

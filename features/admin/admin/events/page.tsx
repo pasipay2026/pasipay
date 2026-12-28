@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { ArrowRight, CalendarDays, MapPin, UserRound } from "lucide-react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import PaginationControls from "@/components/ui/pagination-controls";
+import { getEventStatusInfo } from "@/features/events/event-status";
 
 const PAGE_SIZE = 50;
 const MAX_OFFSET = 10_000;
@@ -20,7 +22,7 @@ export default async function AdminEventsPage({
   const supabase = await createClient();
   const { data: events, error, count } = await supabase
     .from("events")
-    .select("id, organizer_id, name, starts_at, venue, status", { count: "exact" })
+    .select("id, organizer_id, name, starts_at, ends_at, venue, status", { count: "exact" })
     .order("starts_at", { ascending: false })
     .order("id", { ascending: true })
     .range(offset, offset + PAGE_SIZE - 1);
@@ -38,44 +40,73 @@ export default async function AdminEventsPage({
   const sellers = new Map((payoutResult.data ?? []).map((account) => [account.organizer_id, account.legal_name]));
 
   return (
-    <div className="space-y-6">
-      <header>
-        <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#5A5A5A]">Read-only event view</p>
-        <h2 className="mt-2 text-3xl font-extrabold tracking-tight">Events</h2>
+    <div className="admin-events-page">
+      <header className="admin-events-heading">
+        <div>
+          <p className="admin-page-eyebrow">Read-only event view</p>
+          <h2>Events</h2>
+          <p>Review event schedules, sellers and current platform status.</p>
+        </div>
+        {!error && (
+          <div className="admin-events-count" aria-label={`${count ?? 0} total events`}>
+            <strong>{count ?? 0}</strong>
+            <span>{(count ?? 0) === 1 ? "Event" : "Events"}</span>
+          </div>
+        )}
       </header>
       {error || payoutResult.error ? (
-        <section className="rounded-xl border border-[#E4E4E1] bg-white p-5" role="alert">
-          <h3 className="font-extrabold">Events could not be loaded</h3>
-          <p className="mt-2 text-sm text-[#5A5A5A]">Refresh the page to retry.</p>
+        <section className="admin-events-empty is-error" role="alert">
+          <h3>Events could not be loaded</h3>
+          <p>Refresh the page to retry.</p>
         </section>
       ) : (events ?? []).length === 0 ? (
-        <div className="rounded-xl border border-[#E4E4E1] bg-white p-6">
-          <h3 className="font-extrabold">No events</h3>
-          <p className="mt-2 text-sm text-[#5A5A5A]">There are no event records in the platform yet.</p>
+        <div className="admin-events-empty">
+          <span className="admin-events-empty-icon"><CalendarDays aria-hidden="true" /></span>
+          <h3>No events</h3>
+          <p>There are no event records in the platform yet.</p>
         </div>
       ) : (
         <>
-          <div className="space-y-3">
-            {(events ?? []).map((event) => (
-              <Link
-                key={event.id}
-                href={`/admin/events/${event.id}`}
-                className="block rounded-xl border border-[#E4E4E1] bg-white p-5 hover:border-[#C95712]"
-              >
-                <div className="flex flex-wrap justify-between gap-4">
-                  <div>
-                    <h3 className="font-extrabold">{event.name}</h3>
-                    <p className="mt-1 text-sm text-[#5A5A5A]">Seller: {sellers.get(event.organizer_id) ?? "Not provided"}</p>
-                    <p className="mt-1 text-xs text-[#5A5A5A]">
-                      {new Intl.DateTimeFormat("en-UG", { dateStyle: "medium", timeZone: "Africa/Kampala" }).format(new Date(event.starts_at))}
-                      {" · "}{event.venue}
-                    </p>
+          <div className="admin-events-list">
+            {(events ?? []).map((event) => {
+              const statusInfo = getEventStatusInfo(event);
+              const eventDate = new Intl.DateTimeFormat("en-UG", {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone: "Africa/Kampala",
+              }).format(new Date(event.starts_at));
+              return (
+                <Link
+                  key={event.id}
+                  href={`/admin/events/${event.id}`}
+                  className="admin-event-card"
+                >
+                  <div className="admin-event-card-main">
+                    <div className="admin-event-card-heading">
+                      <h3>{event.name}</h3>
+                      <span className={`status-badge status-${statusInfo.style}`}>{statusInfo.label}</span>
+                    </div>
+                    <div className="admin-event-card-meta">
+                      <span>
+                        <CalendarDays aria-hidden="true" />
+                        {eventDate}
+                      </span>
+                      <span>
+                        <MapPin aria-hidden="true" />
+                        {event.venue}
+                      </span>
+                      <span>
+                        <UserRound aria-hidden="true" />
+                        {sellers.get(event.organizer_id) ?? "Seller not provided"}
+                      </span>
+                    </div>
                   </div>
-                  <span className="h-fit rounded-full bg-[#F7F7F5] px-3 py-1 text-xs font-bold capitalize">{event.status}</span>
-                </div>
-                <span className="mt-4 inline-block text-sm font-bold text-[#C95712]">View event details</span>
-              </Link>
-            ))}
+                  <span className="admin-event-card-action" aria-hidden="true">
+                    <ArrowRight />
+                  </span>
+                </Link>
+              );
+            })}
           </div>
           {(count ?? 0) > PAGE_SIZE && (
             <PaginationControls

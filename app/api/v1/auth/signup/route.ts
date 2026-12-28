@@ -1,5 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { apiError, apiSuccess, enforceRateLimit } from "@/lib/api/v1";
+import { getSafeRedirectPathForRole } from "@/lib/auth";
+
+type SignUpRole = "attendee" | "organizer" | "usher";
 
 export async function POST(request: Request) {
   const limited = await enforceRateLimit(request, "auth-signup", 5, 3600);
@@ -15,19 +18,38 @@ export async function POST(request: Request) {
     return apiError("INVALID_SIGNUP", "Name, email, and password are required.", 400);
   }
 
-  const input = body as { fullName?: unknown; email?: unknown; password?: unknown };
+  const input = body as {
+    fullName?: unknown;
+    email?: unknown;
+    password?: unknown;
+    role?: unknown;
+    organizerCode?: unknown;
+    next?: unknown;
+  };
   if (
     typeof input.fullName !== "string" ||
     typeof input.email !== "string" ||
-    typeof input.password !== "string"
+    typeof input.password !== "string" ||
+    (input.role !== "attendee" && input.role !== "organizer" && input.role !== "usher")
   ) {
-    return apiError("INVALID_SIGNUP", "Name, email, and password are required.", 400);
+    return apiError("INVALID_SIGNUP", "Name, email, password, and a valid account type are required.", 400);
   }
 
   const fullName = input.fullName.trim();
   const email = input.email.trim().toLowerCase();
-  if (!fullName || fullName.length > 120 || input.password.length < 10) {
-    return apiError("INVALID_SIGNUP", "Enter a name and a password with at least 10 characters.", 400);
+  const role = input.role;
+  const redirectTo = getSafeRedirectPathForRole(role, input.next);
+  const organizerCode = typeof input.organizerCode === "string"
+    ? input.organizerCode.trim().toUpperCase()
+    : "";
+  if (!fullName || fullName.length > 120 || input.password.length < 6) {
+    return apiError("INVALID_SIGNUP", "Enter a name and a password with at least 6 characters.", 400);
+  }
+  if (role === "usher" && !/^ORG-[A-F0-9]{16}$/.test(organizerCode)) {
+    return apiError("INVALID_ORGANIZER_ID", "Enter the Organizer ID provided by the Organizer.", 400);
+  }
+  if (role !== "usher" && organizerCode) {
+    return apiError("INVALID_ORGANIZER_ID", "Organizer IDs are only used for Usher accounts.", 400);
   }
 
   const supabase = await createClient();
@@ -35,8 +57,15 @@ export async function POST(request: Request) {
     email,
     password: input.password,
     options: {
-      data: { full_name: fullName },
-      emailRedirectTo: new URL("/auth/callback?next=/organizer", request.url).toString(),
+      data: {
+        full_name: fullName,
+        role,
+        ...(role === "usher" ? { organizer_code: organizerCode } : {}),
+      },
+      emailRedirectTo: new URL(
+        `/auth/callback?next=${encodeURIComponent(redirectTo)}`,
+        request.url,
+      ).toString(),
     },
   });
 
@@ -49,12 +78,16 @@ export async function POST(request: Request) {
       success: true,
       requiresEmailConfirmation: true,
       message: "If the address can be registered, check its inbox to confirm the account.",
+      redirectTo,
     });
   }
 
   return apiSuccess({
     success: true,
     requiresEmailConfirmation: false,
-    message: "Your Organizer account is ready.",
+    message: role === "usher"
+      ? "Your Usher account is ready. The Organizer must approve you and assign active events before you can check in tickets."
+      : "Your account is ready.",
+    redirectTo,
   });
 }

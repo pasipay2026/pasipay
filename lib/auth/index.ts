@@ -1,25 +1,19 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { getRedirectPathForRole } from "@/lib/auth/redirect";
+import type { OperationalRole } from "@/lib/auth/redirect";
 
-export type OperationalRole =
-  | "chief_admin"
-  | "admin"
-  | "organizer"
-  | "usher";
+export { getRedirectPathForRole, getSafeRedirectPathForRole } from "@/lib/auth/redirect";
+export type { OperationalRole } from "@/lib/auth/redirect";
 
 export type AuthUser = {
   id: string;
   name: string;
   email: string;
+  phone: string | null;
   role: OperationalRole;
   mustChangePassword: boolean;
 };
-
-export function getRedirectPathForRole(role: OperationalRole): string {
-  if (role === "chief_admin" || role === "admin") return "/admin";
-  if (role === "organizer") return "/organizer";
-  return "/usher";
-}
 
 export async function getAuthenticatedUser(): Promise<AuthUser | null> {
   const supabase = await createClient();
@@ -29,7 +23,7 @@ export async function getAuthenticatedUser(): Promise<AuthUser | null> {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("id, full_name, role, status, must_change_password")
+    .select("id, full_name, phone_e164, role, status, must_change_password")
     .eq("id", data.user.id)
     .maybeSingle();
 
@@ -43,6 +37,7 @@ export async function getAuthenticatedUser(): Promise<AuthUser | null> {
     id: profile.id,
     name: profile.full_name,
     email: data.user.email,
+    phone: profile.phone_e164,
     role: profile.role,
     mustChangePassword: profile.must_change_password,
   };

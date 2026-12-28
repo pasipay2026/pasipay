@@ -15,6 +15,8 @@ export default function Footer() {
         <nav className="footer-column" aria-label="Attendee links">
           <h2>Attendees</h2>
           <Link href="/events">Browse events</Link>
+          <Link href="/my-tickets">My Tickets</Link>
+          <Link href="/profile">Profile</Link>
           <Link href="/help">Ticket help</Link>
         </nav>
 
@@ -29,22 +31,14 @@ export default function Footer() {
         <nav className="footer-column" aria-label="Account links">
           <h2>Account</h2>
           <Link href="/auth/sign-in">Log in</Link>
-          <Link href="/auth/sign-up">Sign up as an Organizer</Link>
-          <Link href="/usher">Usher dashboard prototype</Link>
+          <Link href="/auth/sign-up">Create an account</Link>
         </nav>
 
-        <div className="footer-note">
-          <h2>SMS access</h2>
-          <p>
-            SMS can provide access without mobile data. Ticket checks still depend on cellular
-            service and a reachable PasiPay backend.
-          </p>
-        </div>
       </div>
 
       <div className="footer-bottom">
         <p>© 2026 PasiPay. Prototype experience.</p>
-        <p>Payment, SMS, and payout integrations are not live.</p>
+        <p>Pesapal payments currently use sandbox credentials.</p>
       </div>
     </footer>
   );

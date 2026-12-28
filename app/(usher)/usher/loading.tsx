@@ -1,19 +1,9 @@
-import Image from "next/image";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 
 export default function UsherDashboardLoading() {
   return (
-    <main className="page-shell">
-      <header className="topbar">
-        <Image className="brand" src="/pasipay-logo.svg" alt="PasiPay" width={184} height={48} />
-        <span className="step">Usher dashboard</span>
-      </header>
-      <section className="usher-dashboard-layout" aria-busy="true" aria-label="Loading Usher dashboard">
-        <div className="loading-card">
-          <div className="skeleton skeleton-heading" />
-          <div className="skeleton" />
-          <div className="skeleton skeleton-short" />
-        </div>
-      </section>
-    </main>
+    <section className="loading-stage" aria-busy="true">
+      <LoadingSpinner label="Loading Usher dashboard" size="lg" />
+    </section>
   );
 }

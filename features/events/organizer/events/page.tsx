@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CalendarDays, ImagePlus, MapPin } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import PaginationControls from "@/components/ui/pagination-controls";
+import { getEventStatusInfo } from "@/features/events/event-status";
 
 const PAGE_SIZE = 50;
 const MAX_OFFSET = 10_000;
@@ -10,8 +12,10 @@ type EventRow = {
   id: string;
   name: string;
   starts_at: string;
+  ends_at: string | null;
   venue: string;
   status: string;
+  banner_image_url: string | null;
 };
 
 type TicketTypeRow = {
@@ -34,10 +38,6 @@ function formatUGX(value: number) {
   return `UGX ${value.toLocaleString("en-UG")}`;
 }
 
-function statusLabel(status: string) {
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
 export default async function OrganizerEventsPage({
   searchParams,
 }: {
@@ -52,7 +52,7 @@ export default async function OrganizerEventsPage({
   const supabase = await createClient();
   const { data: eventsData, error: eventsError, count } = await supabase
     .from("events")
-    .select("id, name, starts_at, venue, status", { count: "exact" })
+    .select("id, name, starts_at, ends_at, venue, status, banner_image_url", { count: "exact" })
     .order("starts_at", { ascending: true })
     .order("id", { ascending: true })
     .range(offset, offset + PAGE_SIZE - 1);
@@ -105,17 +105,37 @@ export default async function OrganizerEventsPage({
               const prices = ticketTypes
                 .filter((ticket) => ticket.event_id === event.id)
                 .map((ticket) => ticket.price_ugx);
+              const statusInfo = getEventStatusInfo(event);
               return (
                 <article className="event-list-card" key={event.id}>
+                  <div className="event-list-banner">
+                    {event.banner_image_url ? (
+                      <img
+                        src={event.banner_image_url}
+                        alt={`${event.name} event banner`}
+                      />
+                    ) : (
+                      <div className="event-list-banner-fallback" aria-hidden="true">
+                        <ImagePlus />
+                        <span>Event banner</span>
+                      </div>
+                    )}
+                  </div>
                   <div className="event-list-main">
                     <div className="event-list-heading">
                       <h2>{event.name}</h2>
-                      <span className={`status-badge status-${event.status}`}>
-                        {statusLabel(event.status)}
+                      <span className={`status-badge status-${statusInfo.style}`}>
+                        {statusInfo.label}
                       </span>
                     </div>
-                    <p className="event-meta">{formatDate(event.starts_at)}</p>
-                    <p className="event-meta">{event.venue}</p>
+                    <p className="event-meta event-meta-with-icon">
+                      <CalendarDays aria-hidden="true" />
+                      {formatDate(event.starts_at)}
+                    </p>
+                    <p className="event-meta event-meta-with-icon">
+                      <MapPin aria-hidden="true" />
+                      {event.venue}
+                    </p>
                   </div>
                   <div className="event-list-actions">
                     <span className="event-ticket-summary">

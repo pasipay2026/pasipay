@@ -1,5 +1,6 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { Database } from "@/types/supabase";
+import { createTimedFetch } from "@/lib/supabase/fetch-with-timeout";
 
 function getSupabasePublicConfig() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -19,5 +20,10 @@ export function createClient() {
   return createBrowserClient<Database>(
     url,
     key,
+    {
+      global: {
+        fetch: createTimedFetch(),
+      },
+    },
   );
 }

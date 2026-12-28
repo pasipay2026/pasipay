@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -66,12 +65,10 @@ export default async function UsherEventCheckInsPage({
 
   return (
     <main className="page-shell">
-      <header className="topbar">
-        <Image className="brand" src="/pasipay-logo.svg" alt="PasiPay" width={184} height={48} />
-        <span className="step">Event check-ins</span>
-      </header>
       <section className="organizer-layout">
-        <Link className="back-link" href="/usher"><ArrowLeft aria-hidden="true" /> Usher workspace</Link>
+        <Link className="back-link" href="/usher" aria-label="Back to usher workspace" title="Back to usher workspace">
+          <ArrowLeft aria-hidden="true" />
+        </Link>
         <div className="organizer-heading">
           <div>
             <p className="eyebrow">Assigned event</p>

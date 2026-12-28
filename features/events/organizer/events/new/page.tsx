@@ -2,9 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ImagePlus, LoaderCircle, MapPin, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { getApiData, getApiErrorMessage } from "@/lib/api/client";
 import {
   initialEventDraft,
@@ -12,6 +13,13 @@ import {
   type MockEventDraft,
   type MockTicket,
 } from "@/mocks/event-draft";
+import {
+  EVENT_CATEGORIES,
+  isEventCategory,
+} from "@/features/events/event-categories";
+import EventShareQr from "@/features/events/event-share-qr";
+import { getMinimumEventDate } from "@/features/events/event-date";
+import { getGoogleMapsUrl } from "@/features/events/public/public-event-utils";
 import { isValidTicketPrice } from "@/features/events/ticket-validation";
 
 const emptyTicket = (id: number): MockTicket => ({
@@ -42,7 +50,11 @@ export default function EventSetupPage() {
   const [draftStatus, setDraftStatus] = useState<DraftStatus>("loading");
   const [draftStatusMessage, setDraftStatusMessage] = useState("");
   const [draftRetryAction, setDraftRetryAction] = useState<DraftRetryAction>(null);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [uploadingGalleryIndex, setUploadingGalleryIndex] = useState<number | null>(null);
+  const [mediaUploadError, setMediaUploadError] = useState("");
   const eventCreateRequest = useRef<{ body: string; key: string } | null>(null);
+  const generatedEventKeyword = useRef("");
 
   useEffect(() => {
     loadDraft();
@@ -61,6 +73,11 @@ export default function EventSetupPage() {
           setForm({
             ...initialEventDraft,
             ...parsed,
+            category: parsed.category ?? "",
+            keyword: parsed.keyword ?? parsed.smsCode ?? initialEventDraft.keyword,
+            locationMapUrl: parsed.locationMapUrl ?? "",
+            bannerImageUrl: parsed.bannerImageUrl ?? "",
+            additionalImageUrls: parsed.additionalImageUrls ?? [],
             gatewayFeeBearer: parsed.gatewayFeeBearer ?? "organizer",
           });
         } else {
@@ -95,6 +112,96 @@ export default function EventSetupPage() {
       ),
     }));
     setErrors((current) => ({ ...current, [`ticket-${id}-${field}`]: "" }));
+  }
+
+  function addAdditionalImage() {
+    if (form.additionalImageUrls.length >= 3) return;
+    setForm((current) => ({
+      ...current,
+      additionalImageUrls: [...current.additionalImageUrls, ""],
+    }));
+  }
+
+  async function removeStoredMedia(url: string) {
+    setMediaUploadError("");
+    try {
+      const response = await fetch("/api/v1/organizer/event-media", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        setMediaUploadError(getApiErrorMessage(result, "The stored image could not be removed."));
+        return false;
+      }
+      return true;
+    } catch {
+      setMediaUploadError("The stored image could not be removed. Check your connection and try again.");
+      return false;
+    }
+  }
+
+  async function removeBanner() {
+    if (!form.bannerImageUrl) return;
+    if (await removeStoredMedia(form.bannerImageUrl)) {
+      setForm((current) => ({ ...current, bannerImageUrl: "" }));
+    }
+  }
+
+  async function removeAdditionalImage(index: number) {
+    const url = form.additionalImageUrls[index];
+    if (url && !(await removeStoredMedia(url))) return;
+    setForm((current) => ({
+      ...current,
+      additionalImageUrls: current.additionalImageUrls.filter((_, urlIndex) => urlIndex !== index),
+    }));
+    setErrors((current) => ({ ...current, [`additionalImage-${index}`]: "" }));
+  }
+
+  async function uploadMedia(file: File, kind: "banner" | "gallery", galleryIndex?: number) {
+    setMediaUploadError("");
+    if (kind === "banner") setUploadingBanner(true);
+    else setUploadingGalleryIndex(galleryIndex ?? null);
+
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      body.set("kind", kind);
+      const response = await fetch("/api/v1/organizer/event-media", {
+        method: "POST",
+        body,
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        setMediaUploadError(getApiErrorMessage(result, "The image could not be uploaded."));
+        return;
+      }
+      const payload = getApiData(result);
+      if (!payload || typeof payload !== "object" || !("url" in payload) || typeof payload.url !== "string") {
+        setMediaUploadError("The uploaded image response was incomplete. Please try again.");
+        return;
+      }
+      const mediaUrl = payload.url;
+
+      if (kind === "banner") {
+        setForm((current) => ({ ...current, bannerImageUrl: mediaUrl }));
+        setErrors((current) => ({ ...current, bannerImageUrl: "" }));
+      } else if (galleryIndex !== undefined) {
+        setForm((current) => ({
+          ...current,
+          additionalImageUrls: current.additionalImageUrls.map((url, index) =>
+            index === galleryIndex ? mediaUrl : url
+          ),
+        }));
+        setErrors((current) => ({ ...current, [`additionalImage-${galleryIndex}`]: "" }));
+      }
+    } catch {
+      setMediaUploadError("The image could not be uploaded. Check your connection and try again.");
+    } finally {
+      if (kind === "banner") setUploadingBanner(false);
+      else setUploadingGalleryIndex(null);
+    }
   }
 
   function addTicket() {
@@ -132,10 +239,16 @@ export default function EventSetupPage() {
 
   function validate() {
     const nextErrors: Record<string, string> = {};
+    const minimumEventDate = getMinimumEventDate();
     if (!form.eventName.trim()) nextErrors.eventName = "Enter an event name.";
+    if (!isEventCategory(form.category)) nextErrors.category = "Choose an event category.";
     if (!form.date) nextErrors.date = "Choose an event date.";
+    else if (form.date < minimumEventDate) nextErrors.date = "Choose a date from tomorrow onward.";
     if (!form.time) nextErrors.time = "Enter a start time.";
     if (!form.venue.trim()) nextErrors.venue = "Enter a venue.";
+    if (form.locationMapUrl.trim() && !getGoogleMapsUrl(form.locationMapUrl)) {
+      nextErrors.locationMapUrl = "Paste a valid Google Maps link.";
+    }
     form.tickets.forEach((ticket) => {
       if (!ticket.name.trim()) {
         nextErrors[`ticket-${ticket.id}-name`] = "Enter a ticket name.";
@@ -172,11 +285,19 @@ export default function EventSetupPage() {
     setSaveError("");
 
     try {
+      if (!generatedEventKeyword.current) {
+        generatedEventKeyword.current = `EVT-${crypto.randomUUID().replace(/-/g, "").slice(0, 24).toUpperCase()}`;
+      }
       const body = JSON.stringify({
         name: form.eventName.trim(),
         description: form.description.trim() || null,
         venue: form.venue.trim(),
-        starts_at: new Date(`${form.date}T${form.time}`).toISOString(),
+        location_map_url: form.locationMapUrl.trim() || null,
+        banner_image_url: form.bannerImageUrl.trim() || null,
+        additional_image_urls: form.additionalImageUrls.map((url) => url.trim()).filter(Boolean),
+        keyword: generatedEventKeyword.current,
+        category: form.category,
+        starts_at: new Date(`${form.date}T${form.time}:00+03:00`).toISOString(),
         gateway_fee_bearer: form.gatewayFeeBearer,
         ticket_types: form.tickets.map((ticket) => ({
           name: ticket.name.trim(),
@@ -225,8 +346,8 @@ export default function EventSetupPage() {
         <header className="topbar">
           <Image className="brand" src="/pasipay-logo.svg" alt="PasiPay" width={184} height={48} />
           <div className="topbar-actions">
-            <Link className="topbar-link topbar-back" href="/">
-              <ArrowLeft aria-hidden="true" /> Home
+            <Link className="topbar-link topbar-back" href="/" aria-label="Back to home" title="Back to home">
+              <ArrowLeft aria-hidden="true" />
             </Link>
             <Link className="topbar-link" href="/organizer/events">My events</Link>
             <span className="step">Draft saved</span>
@@ -238,8 +359,9 @@ export default function EventSetupPage() {
           <h1>{form.eventName}</h1>
           <p className="success-copy">
             Your draft and ticket types are saved to your PasiPay account. It is not published.
-            SMS keywords and payment activation are unavailable until provider setup and KYC approval.
+            Your event requires KYC approval before activation. Paid attendees can save their QR tickets from the order page.
           </p>
+          {createdEventId && <EventShareQr eventId={createdEventId} />}
           <Link className="primary-button" href={`/organizer/events/${createdEventId}`}>View saved draft</Link>
         </section>
       </main>
@@ -252,8 +374,8 @@ export default function EventSetupPage() {
         <header className="topbar">
           <Image className="brand" src="/pasipay-logo.svg" alt="PasiPay" width={184} height={48} />
           <div className="topbar-actions">
-            <Link className="topbar-link topbar-back" href="/">
-              <ArrowLeft aria-hidden="true" /> Home
+            <Link className="topbar-link topbar-back" href="/" aria-label="Back to home" title="Back to home">
+              <ArrowLeft aria-hidden="true" />
             </Link>
             <Link className="topbar-link" href="/organizer/events">My events</Link>
             <span className="step">Draft review</span>
@@ -275,14 +397,46 @@ export default function EventSetupPage() {
               </div>
               <dl>
                 <div><dt>Event name</dt><dd>{form.eventName}</dd></div>
+                <div>
+                  <dt>Event category</dt>
+                  <dd>{EVENT_CATEGORIES.find((category) => category.value === form.category)?.label}</dd>
+                </div>
                 <div><dt>Date and time</dt><dd>{form.date} at {form.time}</dd></div>
                 <div><dt>Venue</dt><dd>{form.venue}</dd></div>
+                {form.locationMapUrl && (
+                  <div>
+                    <dt>Google Maps location</dt>
+                    <dd>
+                      <a className="review-link" href={form.locationMapUrl} target="_blank" rel="noreferrer">
+                        Open venue in Google Maps
+                      </a>
+                    </dd>
+                  </div>
+                )}
                 {form.description && <div><dt>Description</dt><dd>{form.description}</dd></div>}
+                {form.bannerImageUrl && (
+                  <div>
+                    <dt>Event banner</dt>
+                    <dd>
+                      <img className="review-image" src={form.bannerImageUrl} alt="Event banner preview" />
+                    </dd>
+                  </div>
+                )}
+                {form.additionalImageUrls.some(Boolean) && (
+                  <div>
+                    <dt>Gallery images</dt>
+                    <dd className="review-image-grid">
+                      {form.additionalImageUrls.filter(Boolean).map((url) => (
+                        <img className="review-image" src={url} alt="Event gallery preview" key={url} />
+                      ))}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>Gateway processing fee</dt>
                   <dd>{form.gatewayFeeBearer === "buyer" ? "Added to the buyer's checkout total" : "Absorbed by the Organizer"}</dd>
                 </div>
-                <div><dt>SMS ticket sales</dt><dd>Sandbox only; live SMS sales are not enabled.</dd></div>
+                <div><dt>Ticket access</dt><dd>Paid attendees can view and save QR tickets from their order page.</dd></div>
               </dl>
             </div>
 
@@ -303,7 +457,15 @@ export default function EventSetupPage() {
           </div>
 
           <div className="sticky-actions">
-            <button type="button" className="secondary-button" onClick={() => setMode("editing")}><ArrowLeft aria-hidden="true" /> Back</button>
+            <button
+              type="button"
+              className="back-icon-button"
+              onClick={() => setMode("editing")}
+              aria-label="Back to event editing"
+              title="Back to event editing"
+            >
+              <ArrowLeft aria-hidden="true" />
+            </button>
             {saveError && <p className="error" role="alert">{saveError}</p>}
             <button type="button" className="primary-button" onClick={createEventDraft} disabled={savingEvent}>
               {savingEvent ? "Saving draft..." : "Save draft"}
@@ -316,23 +478,9 @@ export default function EventSetupPage() {
 
   if (mode === "editing" && draftStatus === "loading") {
     return (
-      <main className="page-shell">
-        <header className="topbar">
-          <Image className="brand" src="/pasipay-logo.svg" alt="PasiPay" width={184} height={48} />
-          <Link className="topbar-link topbar-back" href="/">
-            <ArrowLeft aria-hidden="true" /> Home
-          </Link>
-        </header>
-        <section className="setup-layout" aria-busy="true" aria-label="Loading local draft">
-          <p className="prototype-note">Checking this browser for saved local progress…</p>
-          <div className="loading-card">
-            <div className="skeleton skeleton-heading" />
-            <div className="skeleton" />
-            <div className="skeleton" />
-            <div className="skeleton skeleton-short" />
-          </div>
-        </section>
-      </main>
+      <section className="loading-stage" aria-busy="true">
+        <LoadingSpinner label="Checking this browser for saved local progress" size="lg" />
+      </section>
     );
   }
 
@@ -341,8 +489,8 @@ export default function EventSetupPage() {
       <header className="topbar">
         <Image className="brand" src="/pasipay-logo.svg" alt="PasiPay" width={184} height={48} />
         <div className="topbar-actions">
-          <Link className="topbar-link topbar-back" href="/">
-            <ArrowLeft aria-hidden="true" /> Home
+          <Link className="topbar-link topbar-back" href="/" aria-label="Back to home" title="Back to home">
+            <ArrowLeft aria-hidden="true" />
           </Link>
           <span className="step">Event setup</span>
         </div>
@@ -395,11 +543,36 @@ export default function EventSetupPage() {
               {errors.eventName && <small className="error" id="event-name-error">{errors.eventName}</small>}
             </label>
 
+            <label className="field field-wide">
+              <span>Event category <em>Essential</em></span>
+              <div className="event-category-select-wrap">
+                <select
+                  id="event-category"
+                  className="event-category-select"
+                  value={form.category}
+                  onChange={(event) =>
+                    updateField("category", isEventCategory(event.target.value) ? event.target.value : "")
+                  }
+                  aria-invalid={Boolean(errors.category)}
+                  aria-describedby={errors.category ? "event-category-error" : undefined}
+                  required
+                >
+                  <option value="" disabled>Select category</option>
+                  {EVENT_CATEGORIES.map((category) => (
+                    <option key={category.value} value={category.value}>{category.label}</option>
+                  ))}
+                </select>
+                <ChevronDown className="event-category-select-icon" size={18} aria-hidden="true" />
+              </div>
+              {errors.category && <small className="error" id="event-category-error">{errors.category}</small>}
+            </label>
+
             <label className="field">
               <span>Event date <em>Essential</em></span>
               <input
                 id="event-date"
                 type="date"
+                min={getMinimumEventDate()}
                 value={form.date}
                 onChange={(event) => updateField("date", event.target.value)}
                 aria-invalid={Boolean(errors.date)}
@@ -435,6 +608,25 @@ export default function EventSetupPage() {
             </label>
 
             <label className="field field-wide">
+              <span>Google Maps location <i>Optional</i></span>
+              <div className="link-input">
+                <MapPin aria-hidden="true" />
+                <input
+                  id="event-location"
+                  type="url"
+                  value={form.locationMapUrl}
+                  onChange={(event) => updateField("locationMapUrl", event.target.value)}
+                  placeholder="Paste a Google Maps link"
+                  aria-invalid={Boolean(errors.locationMapUrl)}
+                  aria-describedby={errors.locationMapUrl ? "event-location-error" : "event-location-help"}
+                />
+              </div>
+              {errors.locationMapUrl
+                ? <small className="error" id="event-location-error">{errors.locationMapUrl}</small>
+                : <small className="field-help" id="event-location-help">Helps buyers find the venue on mobile.</small>}
+            </label>
+
+            <label className="field field-wide">
               <span>Description <i>Optional</i></span>
               <textarea
                 id="event-description"
@@ -445,9 +637,10 @@ export default function EventSetupPage() {
               />
               <small className="character-count">{form.description.length}/180</small>
             </label>
-            <fieldset className="field field-wide">
+            <fieldset className="field field-wide fee-fieldset">
               <legend>Who pays the gateway processing fee?</legend>
-              <label className="flex items-start gap-3">
+              <div className="fee-choice-grid">
+                <label className="fee-choice">
                 <input
                   type="radio"
                   name="gateway-fee-bearer"
@@ -455,9 +648,13 @@ export default function EventSetupPage() {
                   checked={form.gatewayFeeBearer === "organizer"}
                   onChange={() => updateField("gatewayFeeBearer", "organizer")}
                 />
-                <span>Organizer absorbs the fee</span>
-              </label>
-              <label className="flex items-start gap-3">
+                  <span className="fee-choice-check" aria-hidden="true"><Check /></span>
+                  <span className="fee-choice-copy">
+                    <strong>Organizer absorbs the fee</strong>
+                    <small>Ticket price stays as listed.</small>
+                  </span>
+                </label>
+                <label className="fee-choice">
                 <input
                   type="radio"
                   name="gateway-fee-bearer"
@@ -465,8 +662,13 @@ export default function EventSetupPage() {
                   checked={form.gatewayFeeBearer === "buyer"}
                   onChange={() => updateField("gatewayFeeBearer", "buyer")}
                 />
-                <span>Buyer pays the fee on top of the ticket price</span>
-              </label>
+                  <span className="fee-choice-check" aria-hidden="true"><Check /></span>
+                  <span className="fee-choice-copy">
+                    <strong>Buyer pays on top</strong>
+                    <small>Processing fee is added at checkout.</small>
+                  </span>
+                </label>
+              </div>
               <small className="field-help">
                 The exact fee will be shown at checkout once provider pricing is approved and configured.
               </small>
@@ -477,6 +679,100 @@ export default function EventSetupPage() {
         <section className="form-card">
           <div className="card-heading">
             <span className="section-number">2</span>
+            <div><h2>Event media</h2><p>Add a banner and gallery images buyers will see.</p></div>
+          </div>
+
+          <div className="field-grid">
+            <div className="field field-wide">
+              <span>Event banner <i>Optional</i></span>
+              <label className="upload-dropzone">
+                {uploadingBanner
+                  ? <LoaderCircle className="upload-spinner" aria-hidden="true" />
+                  : <ImagePlus aria-hidden="true" />}
+                <span>{uploadingBanner ? "Uploading banner..." : "Choose event banner"}</span>
+                <small>JPEG or PNG, up to 5 MB. Recommended 16:9.</small>
+                <input
+                  className="visually-hidden"
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  disabled={uploadingBanner}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void uploadMedia(file, "banner");
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+              {mediaUploadError && <small className="error" role="alert">{mediaUploadError}</small>}
+            </div>
+
+            {form.bannerImageUrl && (
+              <div className="media-preview field-wide">
+                <img src={form.bannerImageUrl} alt="Event banner preview" />
+                <button
+                  type="button"
+                  className="media-preview-remove"
+                  onClick={() => void removeBanner()}
+                  aria-label="Remove event banner"
+                >
+                  <Trash2 aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            <div className="field field-wide">
+              <span>Gallery images <i>Optional</i></span>
+              <div className="gallery-fields">
+                {form.additionalImageUrls.map((url, index) => (
+                  <div className="gallery-field" key={index}>
+                    {url ? (
+                      <div className="gallery-preview">
+                        <img src={url} alt={`Event gallery image ${index + 1}`} />
+                        <span>Gallery image {index + 1}</span>
+                      </div>
+                    ) : (
+                      <label className="gallery-upload">
+                        {uploadingGalleryIndex === index
+                          ? <LoaderCircle className="upload-spinner" aria-hidden="true" />
+                          : <ImagePlus aria-hidden="true" />}
+                        <span>{uploadingGalleryIndex === index ? "Uploading..." : `Choose image ${index + 1}`}</span>
+                        <input
+                          className="visually-hidden"
+                          type="file"
+                          accept="image/jpeg,image/png"
+                          disabled={uploadingGalleryIndex !== null}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file) void uploadMedia(file, "gallery", index);
+                            event.target.value = "";
+                          }}
+                        />
+                      </label>
+                    )}
+                    <button
+                      type="button"
+                      className="gallery-remove"
+                      onClick={() => void removeAdditionalImage(index)}
+                      aria-label={`Remove gallery image ${index + 1}`}
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {form.additionalImageUrls.length < 3 && (
+                <button type="button" className="add-media-button" onClick={addAdditionalImage}>
+                  <Plus aria-hidden="true" /> Add another image
+                </button>
+              )}
+              <small className="field-help">Upload up to 3 JPEG or PNG images, 5 MB each.</small>
+            </div>
+          </div>
+        </section>
+
+        <section className="form-card">
+          <div className="card-heading">
+            <span className="section-number">3</span>
             <div><h2>Ticket types</h2><p>Set a name, price, and available number for each type.</p></div>
           </div>
 

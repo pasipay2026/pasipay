@@ -41,14 +41,14 @@ export function EventStatusControls({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="event-status-controls">
       {status === "draft" ? (
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => changeStatus("activate")}
             disabled={busy}
-            className="rounded-lg bg-[#E87524] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#C95712] disabled:cursor-not-allowed disabled:opacity-60"
+            className="event-status-action-button event-status-action-button--activate"
           >
             {busy ? "Activating…" : "Activate event"}
           </button>
@@ -59,8 +59,13 @@ export function EventStatusControls({
           type="button"
           onClick={() => changeStatus("suspend")}
           disabled={busy}
-          className="rounded-lg border border-[#E4E4E1] bg-white px-4 py-2.5 text-sm font-bold text-[#171717] hover:border-[#C95712] disabled:cursor-not-allowed disabled:opacity-60"
+          className="event-status-action-button event-status-action-button--suspend"
         >
+          {!busy && (
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+              <path d="M7 5.5v9m6-9v9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          )}
           {busy ? "Suspending…" : "Suspend event"}
         </button>
       ) : (

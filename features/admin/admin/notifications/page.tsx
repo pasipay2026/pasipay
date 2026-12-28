@@ -1,4 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
+import { AlertTriangle, BellRing, CalendarClock } from "lucide-react";
+import EventPostponementsPage from "@/features/admin/admin/event-postponements/page";
 
 export default async function AdminNotificationsPage() {
   const supabase = await createClient();
@@ -7,26 +9,55 @@ export default async function AdminNotificationsPage() {
     .select("id, severity, category, event_id, message, status, created_at, resolved_at")
     .order("created_at", { ascending: false })
     .limit(100);
+  const openCount = (items ?? []).filter((item) => item.status === "open").length;
+  const criticalCount = (items ?? []).filter((item) => item.severity === "critical").length;
 
   return (
-    <div className="space-y-6">
-      <header>
-        <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#5A5A5A]">Operational alerts</p>
-        <h2 className="mt-2 text-3xl font-extrabold tracking-tight">Notifications</h2>
-        <p className="mt-2 text-sm text-[#5A5A5A]">Current platform notifications from Supabase. Disputes cannot be resolved from this view.</p>
+    <div className="admin-notifications-page">
+      <header className="admin-monitoring-section-heading">
+        <div>
+          <p>Operational alerts</p>
+          <h3>Notifications</h3>
+          <span>Platform notifications from Supabase. Disputes cannot be resolved from this view.</span>
+        </div>
       </header>
+      <section className="admin-monitoring-metrics" aria-label="Notification summary">
+        <article>
+          <span><BellRing aria-hidden="true" /></span>
+          <div><p>Open alerts</p><strong>{openCount}</strong></div>
+        </article>
+        <article>
+          <span className="is-red"><AlertTriangle aria-hidden="true" /></span>
+          <div><p>Critical</p><strong>{criticalCount}</strong></div>
+        </article>
+        <article>
+          <span><CalendarClock aria-hidden="true" /></span>
+          <div><p>Postponements</p><strong>Review below</strong></div>
+        </article>
+      </section>
+      <section className="admin-notification-request-panel" aria-labelledby="event-request-notifications">
+        <div className="admin-notification-request-heading">
+          <div>
+            <p>Event approval</p>
+            <h3 id="event-request-notifications">Postponement requests</h3>
+          </div>
+        </div>
+        <EventPostponementsPage compact />
+      </section>
       {error ? (
-        <section className="rounded-xl border border-[#E4E4E1] bg-white p-5" role="alert">
-          <h3 className="font-extrabold">Notifications could not be loaded</h3>
-          <p className="mt-2 text-sm text-[#5A5A5A]">Refresh the page to retry.</p>
+        <section className="admin-monitoring-empty is-error" role="alert">
+          <h3>Notifications could not be loaded</h3>
+          <p>Refresh the page to retry.</p>
         </section>
       ) : (items ?? []).length === 0 ? (
-        <div className="rounded-xl border border-[#E4E4E1] bg-white p-6">
-          <h3 className="font-extrabold">No notifications</h3>
-          <p className="mt-2 text-sm text-[#5A5A5A]">There are no platform notifications.</p>
+        <div className="admin-monitoring-empty">
+          <span><BellRing aria-hidden="true" /></span>
+          <h3>No notifications</h3>
+          <p>There are no platform notifications.</p>
         </div>
       ) : (
-        <div className="divide-y divide-[#E4E4E1] overflow-hidden rounded-xl border border-[#E4E4E1] bg-white">
+        <section className="admin-platform-notifications" aria-label="Platform notifications">
+          <div className="divide-y divide-[#E4E4E1]">
           {(items ?? []).map((item) => (
             <article key={item.id} className="p-5">
               <div className="flex flex-wrap justify-between gap-3">
@@ -40,7 +71,8 @@ export default async function AdminNotificationsPage() {
               {item.resolved_at && <p className="mt-1 text-xs text-[#5A5A5A]">Resolved {new Intl.DateTimeFormat("en-UG", { dateStyle: "medium", timeZone: "Africa/Kampala" }).format(new Date(item.resolved_at))}</p>}
             </article>
           ))}
-        </div>
+          </div>
+        </section>
       )}
     </div>
   );

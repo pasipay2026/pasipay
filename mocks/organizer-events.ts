@@ -15,7 +15,7 @@ export type OrganizerEvent = {
   date: string;
   startTime: string;
   venue: string;
-  smsCode: string;
+  keyword: string;
   status: OrganizerEventStatus;
   tickets: OrganizerEventTicket[];
 };
@@ -31,7 +31,7 @@ const organizerEvents: OrganizerEvent[] = [
     date: "2026-12-18",
     startTime: "19:00",
     venue: "Kololo Independence Grounds",
-    smsCode: "EBIVOLU",
+    keyword: "EBIVOLU",
     status: "draft",
     tickets: [
       { id: "regular", name: "Regular", priceUGX: 30000, capacity: 150 },
@@ -46,7 +46,7 @@ const organizerEvents: OrganizerEvent[] = [
     date: "2027-01-24",
     startTime: "12:00",
     venue: "Lugogo Cricket Oval",
-    smsCode: "FOODDAY",
+    keyword: "FOODDAY",
     status: "active",
     tickets: [
       { id: "entry", name: "Festival entry", priceUGX: 25000, capacity: 300 },
@@ -60,7 +60,7 @@ const organizerEvents: OrganizerEvent[] = [
     date: "2026-12-06",
     startTime: "10:00",
     venue: "Acacia Mall Courtyard",
-    smsCode: "MAKERS",
+    keyword: "MAKERS",
     status: "suspended",
     tickets: [
       { id: "general", name: "General entry", priceUGX: 15000, capacity: 200 },
@@ -92,7 +92,7 @@ function isPrototypeOrganizerEvent(value: unknown, organizerId: string): value i
     typeof event.date === "string" &&
     typeof event.startTime === "string" &&
     typeof event.venue === "string" &&
-    typeof event.smsCode === "string" &&
+    typeof event.keyword === "string" &&
     (event.status === "draft" || event.status === "active" || event.status === "suspended") &&
     Array.isArray(event.tickets) &&
     event.tickets.every((ticket) => {

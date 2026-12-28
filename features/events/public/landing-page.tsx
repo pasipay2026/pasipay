@@ -1,81 +1,199 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Smartphone, TicketCheck, Users } from "lucide-react";
+import { ArrowRight, QrCode, TicketCheck, Users } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
+import {
+  getAvailablePublicTicketTypes,
+  getPublicTicketTypes,
+} from "./public-event-utils";
+import LandingHeroSlideshow from "./landing-hero-slideshow";
 
-export default function PublicLandingPage() {
+async function getRandomActiveEvent() {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("public_events")
+    .select("id, name, venue, starts_at, ticket_types, banner_image_url")
+    .order("starts_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (error || !data) {
+    return { event: null, error: true };
+  }
+
+  return { event: data, error: false };
+}
+
+function formatEventDate(value: string) {
+  const date = new Date(value);
+  return {
+    day: new Intl.DateTimeFormat("en-UG", {
+      day: "2-digit",
+      timeZone: "Africa/Kampala",
+    }).format(date),
+    month: new Intl.DateTimeFormat("en-UG", {
+      month: "short",
+      timeZone: "Africa/Kampala",
+    }).format(date).toLocaleUpperCase("en-UG"),
+    label: new Intl.DateTimeFormat("en-UG", {
+      dateStyle: "long",
+      timeStyle: "short",
+      timeZone: "Africa/Kampala",
+    }).format(date),
+    time: new Intl.DateTimeFormat("en-UG", {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "Africa/Kampala",
+    }).format(date),
+  };
+}
+
+function formatUGX(value: number) {
+  return `UGX ${value.toLocaleString("en-UG")}`;
+}
+
+export default async function PublicLandingPage() {
+  const featuredEventResult = await getRandomActiveEvent();
+  const featuredEvent = featuredEventResult.event;
+  const ticketTypes = featuredEvent ? getPublicTicketTypes(featuredEvent.ticket_types) : [];
+  const availableTicketTypes = getAvailablePublicTicketTypes(ticketTypes);
+  const startingPrice = availableTicketTypes.length > 0
+    ? Math.min(...availableTicketTypes.map((ticket) => ticket.price_ugx))
+    : null;
+  const availableTicketCount = availableTicketTypes.length === 0
+    ? "Sold out"
+    : availableTicketTypes.every((ticket) => ticket.available_capacity !== undefined)
+      ? availableTicketTypes
+        .reduce((total, ticket) => total + (ticket.available_capacity ?? 0), 0)
+        .toLocaleString("en-UG")
+      : "Available";
+  const featuredEventDate = featuredEvent ? formatEventDate(featuredEvent.starts_at) : null;
+
   return (
     <main className="page-shell landing-shell">
-      <header className="topbar landing-topbar">
-        <Image className="brand" src="/pasipay-logo.svg" alt="PasiPay" width={184} height={48} />
-        <nav className="landing-nav" aria-label="Primary navigation">
-          <Link className="secondary-button landing-nav-link" href="/events">Browse events</Link>
-          <Link className="secondary-button landing-nav-link" href="/help">Help</Link>
-          <Link className="primary-button landing-nav-action" href="/organizer/events/new">Create an event</Link>
-        </nav>
-      </header>
-
       <section className="landing-layout">
-        <div className="landing-hero">
-          <div className="landing-copy">
-            <p className="eyebrow">Uganda event ticketing</p>
-            <h1>Set up events. Sell tickets. Welcome guests.</h1>
-            <p className="landing-intro">
-              PasiPay helps organizers set up events and configure ticket types, while attendees
-              browse public events and request tickets without creating an account.
-            </p>
-            <div className="landing-actions">
-              <Link className="primary-button" href="/events">Browse events</Link>
-              <Link className="secondary-button" href="/organizer/events/new">Create an event</Link>
-            </div>
-          </div>
+        <div
+          className="landing-hero"
+          role="region"
+          aria-roledescription="carousel"
+          aria-label="PasiPay highlights"
+        >
+          <LandingHeroSlideshow />
 
-          <div className="landing-preview" aria-label="PasiPay overview">
+          <div
+            className={`landing-preview${featuredEvent?.banner_image_url ? " landing-preview-with-banner" : ""}`}
+            aria-label="Featured active event"
+          >
+            {featuredEvent?.banner_image_url && (
+              <Image
+                className="landing-preview-banner"
+                src={featuredEvent.banner_image_url}
+                alt=""
+                fill
+                sizes="(max-width: 640px) 100vw, 420px"
+              />
+            )}
             <div className="landing-preview-header">
-              <span>Event setup</span>
-              <span className="landing-preview-status">Prototype</span>
+              <span>Event spotlight</span>
+              <span className="landing-preview-status">
+                {featuredEvent ? "Active" : featuredEventResult.error ? "Unavailable" : "No events"}
+              </span>
             </div>
-            <div className="landing-preview-event">
-              <div className="landing-preview-date" aria-label="24 January 2027">
-                <strong>24</strong>
-                <span>JAN</span>
+            {featuredEvent && featuredEventDate ? (
+              <>
+                <div className="landing-preview-event">
+                  <time
+                    className="landing-preview-date"
+                    dateTime={featuredEvent.starts_at}
+                    aria-label={featuredEventDate.label}
+                  >
+                    <strong>{featuredEventDate.day}</strong>
+                    <span>{featuredEventDate.month}</span>
+                  </time>
+                  <div className="landing-preview-event-copy">
+                    <span className="landing-preview-label">FEATURED EVENT</span>
+                    <strong>{featuredEvent.name}</strong>
+                    <span>{featuredEvent.venue} · {featuredEventDate.time}</span>
+                  </div>
+                </div>
+                <div className="landing-preview-tickets">
+                  <div>
+                    <span>Starting price</span>
+                    <strong>{startingPrice === null ? "No tickets" : formatUGX(startingPrice)}</strong>
+                  </div>
+                  <div>
+                    <span>Tickets available</span>
+                    <strong>{availableTicketCount}</strong>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div
+                className="landing-preview-empty"
+                role={featuredEventResult.error ? "alert" : "status"}
+              >
+                <strong>
+                  {featuredEventResult.error ? "Events could not be loaded" : "No live events right now"}
+                </strong>
+                <span>
+                  {featuredEventResult.error
+                    ? "Try again later or browse the events page."
+                    : "Check back soon or browse all events."}
+                </span>
               </div>
-              <div className="landing-preview-event-copy">
-                <span className="landing-preview-label">UPCOMING EVENT</span>
-                <strong>Kampala Food Festival</strong>
-                <span>Lugogo Cricket Oval</span>
-              </div>
-            </div>
-            <div className="landing-preview-tickets">
-              <div>
-                <span>Festival entry</span>
-                <strong>UGX 25,000</strong>
-              </div>
-              <div>
-                <span>Available tickets</span>
-                <strong>300</strong>
-              </div>
-            </div>
+            )}
+            <Link className="secondary-button landing-preview-more" href="/events">
+              More events <ArrowRight aria-hidden="true" />
+            </Link>
           </div>
         </div>
 
         <p className="landing-image-credit">
-          Photo by{" "}
-          <a
-            href="https://unsplash.com/@joshrocklage?utm_source=pasipay&utm_medium=referral"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Josh Rocklage
-          </a>{" "}
-          on{" "}
+          Photos by{" "}
           <a
             href="https://unsplash.com/photos/woman-performing-on-stage-HAAsKeZbHAc?utm_source=pasipay&utm_medium=referral"
             target="_blank"
             rel="noreferrer"
           >
-            Unsplash
-          </a>
+            Josh Rocklage
+          </a>,{" "}
+          <a
+            href="https://unsplash.com/photos/concert-photos-NcdG9mK3PBY?utm_source=pasipay&utm_medium=referral"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Nainoa Shizuru
+          </a>, and{" "}
+          <a
+            href="https://unsplash.com/photos/crowd-and-stage-4_M8uIfPEZw?utm_source=pasipay&utm_medium=referral"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Muneeb S
+          </a>{" "}
+          on Unsplash.
         </p>
+
+        <section className="landing-about" aria-labelledby="landing-about-heading">
+          <div className="landing-about-copy">
+            <p className="eyebrow">About PasiPay</p>
+            <h2 id="landing-about-heading">Event ticketing, made easier.</h2>
+            <p>
+              PasiPay is a Uganda-focused event ticketing platform that brings event discovery,
+              ticket sales, and check-in together. Attendees can browse public events, choose ticket
+              types, and manage paid tickets with their account.
+            </p>
+            <p>
+              Organizers can create events, set ticket types, prices, and capacities, then submit
+              their payout details for review before activation. At the gate, Ushers can verify QR
+              tickets for events assigned to them, giving everyone a clearer path from finding an
+              event to checking in.
+            </p>
+          </div>
+          <Link className="primary-button landing-about-cta" href="/help#contact-support">
+            Contact us
+          </Link>
+        </section>
 
         <div className="landing-audience-grid" aria-label="PasiPay audiences">
           <section className="landing-audience-card">
@@ -92,25 +210,182 @@ export default function PublicLandingPage() {
           <section className="landing-audience-card">
             <span className="landing-audience-icon" aria-hidden="true"><TicketCheck /></span>
             <p className="eyebrow">For attendees</p>
-            <h2>Browse without signing up</h2>
+            <h2>Browse events and book</h2>
             <p>
-              Find active public events, review ticket types, and begin guest checkout without
-              creating an attendee account.
+              Browse public events, then use an Attendee account to book tickets and access your orders.
             </p>
             <Link className="landing-text-link" href="/events">Explore public events →</Link>
           </section>
 
-          <section className="landing-audience-card landing-sms-card">
-            <span className="landing-audience-icon" aria-hidden="true"><Smartphone /></span>
-            <p className="eyebrow">SMS access</p>
-            <h2>Works where mobile data is limited</h2>
+          <section className="landing-audience-card landing-ticket-card">
+            <span className="landing-audience-icon" aria-hidden="true"><QrCode /></span>
+            <p className="eyebrow">Ready for event day</p>
+            <h2>Save your QR ticket</h2>
             <p>
-              SMS can provide a route to event ticketing without mobile data on the attendee’s phone.
-              Ticket checks still depend on cellular service and a reachable PasiPay backend.
+              After payment is confirmed, download or screenshot your ticket from the order page.
+              Show its QR code at the entrance.
             </p>
-            <span className="landing-service-note">Provider setup and SMS capabilities are not yet live.</span>
+            <Link className="landing-text-link" href="/help">Ticket and order help</Link>
           </section>
         </div>
+
+        <section className="landing-how-it-works" aria-labelledby="landing-how-heading">
+          <div className="landing-how-heading">
+            <p className="eyebrow">Step-by-step guides</p>
+            <h2 id="landing-how-heading">How to use PasiPay</h2>
+            <p>Choose your role to see how to book tickets, publish an event, or welcome guests at the gate.</p>
+          </div>
+
+          <div className="landing-guides-grid">
+            <article className="landing-guide-card" aria-labelledby="attendee-guide-heading">
+              <div className="landing-guide-image-frame">
+                <Image
+                  src="/images/festival-crowd.webp"
+                  alt="Crowd enjoying an outdoor music festival"
+                  fill
+                  sizes="(max-width: 640px) 100vw, 960px"
+                />
+              </div>
+              <p className="eyebrow">For attendees</p>
+              <h3 id="attendee-guide-heading">Buy a ticket</h3>
+              <p className="landing-guide-intro">Browse events publicly, then create or sign in to an Attendee account to check out.</p>
+              <ol className="landing-guide-steps">
+                <li>
+                  <div>
+                    <strong>Choose an event</strong>
+                    <p>Browse public events and open the event you want to attend.</p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>Select your tickets</strong>
+                    <p>Choose a ticket type and quantity, enter your name and phone number, and create a six-digit security code. Keep that code private.</p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>Complete checkout</strong>
+                    <p>Review the order total and follow the Pesapal payment steps.</p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>Open your order page</strong>
+                    <p>After payment is confirmed, open your order from My Tickets and download or screenshot each ticket. Show the QR code at the entrance.</p>
+                  </div>
+                </li>
+              </ol>
+              <Link className="landing-guide-link" href="/events">Browse events</Link>
+            </article>
+
+            <article className="landing-guide-card" aria-labelledby="organizer-guide-heading">
+              <div className="landing-guide-image-frame">
+                <Image
+                  src="/images/event-venue-setup.webp"
+                  alt="Rows of chairs prepared for a live event"
+                  fill
+                  sizes="(max-width: 640px) 100vw, 960px"
+                />
+              </div>
+              <p className="eyebrow">For organizers</p>
+              <h3 id="organizer-guide-heading">Set up and activate an event</h3>
+              <p className="landing-guide-intro">Choose Organizer when creating your account. Events stay unpublished until they are ready for activation.</p>
+              <ol className="landing-guide-steps">
+                <li>
+                  <div>
+                    <strong>Create an Organizer account</strong>
+                    <p>Choose Organizer at sign-up, then enter your name, email, and password.</p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>Build an event draft</strong>
+                    <p>Add the event details, then create ticket types with prices and available quantities. Review and save the draft.</p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>Submit KYC and payout details</strong>
+                    <p>Complete payout settings and provide the requested identity and payout documents for review.</p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>Wait for verification</strong>
+                    <p>A Chief Admin must verify your KYC and payout account before the event can be activated.</p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>Activate and approve Ushers</strong>
+                    <p>Share your Organizer ID with Ushers. Review requests in Settings and assign access to selected active events.</p>
+                  </div>
+                </li>
+              </ol>
+              <Link className="landing-guide-link" href="/auth/sign-up">Choose an account type</Link>
+            </article>
+
+            <article className="landing-guide-card" aria-labelledby="usher-guide-heading">
+              <div className="landing-guide-image-frame">
+                <Image
+                  src="/images/usher-qr-check.webp"
+                  alt="Attendee presenting a QR code on a phone"
+                  fill
+                  sizes="(max-width: 640px) 100vw, 960px"
+                />
+              </div>
+              <p className="eyebrow">For Ushers</p>
+              <h3 id="usher-guide-heading">Check tickets at the gate</h3>
+              <p className="landing-guide-intro">Ushers request access with an Organizer ID and can check tickets after the Organizer approves them.</p>
+              <ol className="landing-guide-steps">
+                <li>
+                  <div>
+                    <strong>Create an Usher account</strong>
+                    <p>Choose Usher at sign-up and enter the Organizer ID shared with you.</p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>Sign in and choose your event</strong>
+                    <p>Wait for the Organizer to approve your request and assign you to active events, then choose one to check in tickets.</p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>Scan the ticket QR code</strong>
+                    <p>Start the scanner, allow camera access, and scan the QR code for the selected event. A valid scan checks the ticket in immediately.</p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>Check the result</strong>
+                    <p>Admit a valid ticket. If the ticket is already used, do not admit it again. If you cannot scan, enter the ticket code and attendee security code.</p>
+                  </div>
+                </li>
+              </ol>
+              <Link className="landing-guide-link" href="/auth/sign-in">Usher sign in</Link>
+            </article>
+          </div>
+          <p className="landing-image-credit landing-guide-image-credit">
+            Guide photos by{" "}
+            <a
+              href="https://unsplash.com/photos/a-room-filled-with-white-chairs-covered-in-gold-sashes-NPDHND9z85Y?utm_source=pasipay&utm_medium=referral"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Fabio Guntur
+            </a>{" "}
+            and{" "}
+            <a
+              href="https://unsplash.com/photos/a-person-holding-a-cell-phone-VaeGMpaSlck?utm_source=pasipay&utm_medium=referral"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Claudio Schwarz
+            </a>{" "}
+            on Unsplash.
+          </p>
+        </section>
       </section>
     </main>
   );

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   calculateCheckoutFees,
-  UGANDA_MOBILE_MONEY_PROCESSING_FEE_PERCENT,
   type FeeBearer,
 } from "@/services/payments/fee-policy";
 
@@ -31,6 +30,9 @@ type Props = {
   eventId: string;
   tickets: CheckoutTicket[];
   feeBearer: FeeBearer;
+  initialTicketId?: string;
+  initialQuantity?: number;
+  initialBuyerName?: string;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -78,15 +80,25 @@ function readReservation(value: unknown): Reservation | null {
   };
 }
 
-export default function CheckoutForm({ eventId, tickets, feeBearer }: Props) {
-  const [quantities, setQuantities] = useState<Record<string, number>>({});
-  const [buyerName, setBuyerName] = useState("");
+export default function CheckoutForm({
+  eventId,
+  tickets,
+  feeBearer,
+  initialTicketId,
+  initialQuantity = 1,
+  initialBuyerName = "",
+}: Props) {
+  const [quantities, setQuantities] = useState<Record<string, number>>(
+    initialTicketId ? { [initialTicketId]: initialQuantity } : {},
+  );
+  const [buyerName, setBuyerName] = useState(initialBuyerName);
   const [phone, setPhone] = useState("");
   const [securityCode, setSecurityCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [reservation, setReservation] = useState<Reservation | null>(null);
-  const [paymentState, setPaymentState] = useState<"starting" | "waiting" | "paid" | "expired" | "error">("starting");
+  const [paymentState, setPaymentState] = useState<"starting" | "waiting" | "authorization" | "paid" | "expired" | "error">("starting");
+  const [authorizationUrl, setAuthorizationUrl] = useState<string | null>(null);
   const [timeLeft, setTimeLeft] = useState(0);
   const [statusError, setStatusError] = useState(false);
   const idempotencyKey = useRef<string | null>(null);
@@ -95,11 +107,12 @@ export default function CheckoutForm({ eventId, tickets, feeBearer }: Props) {
     () => tickets.reduce((sum, ticket) => sum + ticket.price_ugx * (quantities[ticket.id] ?? 0), 0),
     [quantities, tickets],
   );
-  const estimatedProviderFee = Math.round(
-    subtotal * UGANDA_MOBILE_MONEY_PROCESSING_FEE_PERCENT / 100,
-  );
-  const feeBreakdown = calculateCheckoutFees(subtotal, estimatedProviderFee, feeBearer);
+  const feeBreakdown = calculateCheckoutFees(subtotal, 0, feeBearer);
   const selectedTickets = tickets.filter((ticket) => (quantities[ticket.id] ?? 0) > 0);
+  const selectedTicketCount = selectedTickets.reduce(
+    (total, ticket) => total + (quantities[ticket.id] ?? 0),
+    0,
+  );
 
   useEffect(() => {
     if (!reservation || paymentState === "paid" || paymentState === "expired") return;
@@ -250,6 +263,17 @@ export default function CheckoutForm({ eventId, tickets, feeBearer }: Props) {
         setPaymentState("error");
         return;
       }
+      const paymentData = isRecord(paymentPayload) && isRecord(paymentPayload.data)
+        ? paymentPayload.data
+        : null;
+      const authorization = paymentData && typeof paymentData.authorization_url === "string"
+        ? paymentData.authorization_url
+        : null;
+      if (authorization) {
+        setAuthorizationUrl(authorization);
+        setPaymentState("authorization");
+        return;
+      }
       setPaymentState("waiting");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Checkout could not be started. Please try again.");
@@ -263,18 +287,30 @@ export default function CheckoutForm({ eventId, tickets, feeBearer }: Props) {
 
   if (reservation) {
     const statusMessage = paymentState === "paid"
-      ? "Payment confirmed. Your ticket details are being sent by SMS."
+      ? "Payment confirmed. Your ticket QR codes and details are ready on the order page. Download or screenshot them before the event."
       : paymentState === "expired"
         ? "This reservation has expired or needs support review. Do not retry payment for this order."
         : paymentState === "error"
           ? "The reservation is active, but the Mobile Money prompt could not be started."
-          : "Approve the Mobile Money prompt on your phone. Tickets are issued only after payment is verified.";
+          : paymentState === "authorization"
+            ? "Complete payment in the secure Pesapal checkout page."
+          : "Complete payment in Pesapal's secure checkout. Tickets are issued only after payment is independently verified.";
 
     return (
       <section className="rounded-xl border border-[#E4E4E1] bg-white p-5 sm:p-6" aria-live="polite">
         <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#5A5A5A]">Reservation created</p>
         <h2 className="mt-2 text-2xl font-extrabold">Order {reservation.order_reference}</h2>
         <p className="mt-3 text-sm leading-6 text-[#5A5A5A]">{statusMessage}</p>
+        {paymentState === "authorization" && authorizationUrl && (
+          <a
+            className="mt-4 inline-flex rounded-md bg-[#E87524] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#C95712]"
+            href={authorizationUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open Pesapal checkout
+          </a>
+        )}
         {paymentState !== "paid" && paymentState !== "expired" && (
           <p className="mt-4 rounded-lg bg-[#F7F7F5] p-3 text-sm font-bold" role="timer" aria-label={`${minutes} minutes and ${seconds} seconds remaining`}>
             Reservation expires in {minutes}:{seconds}
@@ -291,56 +327,57 @@ export default function CheckoutForm({ eventId, tickets, feeBearer }: Props) {
   }
 
   return (
-    <form className="space-y-5" onSubmit={submitCheckout} noValidate>
-      <fieldset className="space-y-3">
-        <legend className="text-lg font-extrabold">Choose tickets</legend>
-        {tickets.map((ticket) => (
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#E4E4E1] p-4" key={ticket.id}>
-            <div className="min-w-0 flex-1">
-              <p className="font-bold">{ticket.name}</p>
-              {ticket.description && <p className="mt-1 text-sm text-[#5A5A5A]">{ticket.description}</p>}
-              <p className="mt-1 text-sm">{formatUGX(ticket.price_ugx)}</p>
+    <form className="checkout-form" onSubmit={submitCheckout} noValidate>
+      <fieldset className="checkout-ticket-options">
+        <legend>Choose tickets</legend>
+        <div className="checkout-ticket-list">
+          {tickets.map((ticket) => (
+            <div className="checkout-ticket-option" key={ticket.id}>
+              <div className="checkout-ticket-copy">
+                <p className="checkout-ticket-name">{ticket.name}</p>
+                {ticket.description && <p className="checkout-ticket-description">{ticket.description}</p>}
+                <p className="checkout-ticket-price">{formatUGX(ticket.price_ugx)}</p>
+              </div>
+              <label className="checkout-quantity-label">
+                <span>Quantity</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={quantities[ticket.id] ?? 0}
+                  onChange={(change) => {
+                    const quantity = Number(change.target.value);
+                    setQuantities((current) => ({
+                      ...current,
+                      [ticket.id]: Number.isInteger(quantity) ? Math.min(20, Math.max(0, quantity)) : 0,
+                    }));
+                    setError("");
+                  }}
+                  aria-label={`${ticket.name} quantity`}
+                />
+              </label>
             </div>
-            <label className="flex items-center gap-2 text-sm font-bold">
-              <span>Quantity</span>
-              <input
-                className="w-20 rounded-md border border-[#E4E4E1] px-3 py-2"
-                type="number"
-                min={0}
-                max={20}
-                value={quantities[ticket.id] ?? 0}
-                onChange={(change) => {
-                  const quantity = Number(change.target.value);
-                  setQuantities((current) => ({
-                    ...current,
-                    [ticket.id]: Number.isInteger(quantity) ? Math.min(20, Math.max(0, quantity)) : 0,
-                  }));
-                  setError("");
-                }}
-                aria-label={`${ticket.name} quantity`}
-              />
-            </label>
-          </div>
-        ))}
+          ))}
+        </div>
       </fieldset>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm font-bold" htmlFor="buyer-name">
+      <div className="checkout-buyer-fields">
+        <label className="checkout-field" htmlFor="buyer-name">
           Name (optional)
           <input
             id="buyer-name"
-            className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 font-normal"
+            className="checkout-input"
             autoComplete="name"
             maxLength={120}
             value={buyerName}
             onChange={(change) => setBuyerName(change.target.value)}
           />
         </label>
-        <label className="block text-sm font-bold" htmlFor="buyer-phone">
-          Uganda mobile number
+        <label className="checkout-field" htmlFor="buyer-phone">
+          Mobile number for your order and Pesapal
           <input
             id="buyer-phone"
-            className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 font-normal"
+            className="checkout-input"
             type="tel"
             autoComplete="tel"
             inputMode="tel"
@@ -352,11 +389,11 @@ export default function CheckoutForm({ eventId, tickets, feeBearer }: Props) {
         </label>
       </div>
 
-      <label className="block max-w-sm text-sm font-bold" htmlFor="security-code">
+      <label className="checkout-security-field" htmlFor="security-code">
         Six-digit ticket security code
         <input
           id="security-code"
-          className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 font-normal tracking-[0.25em]"
+          className="checkout-input"
           type="password"
           inputMode="numeric"
           autoComplete="new-password"
@@ -373,32 +410,38 @@ export default function CheckoutForm({ eventId, tickets, feeBearer }: Props) {
         </span>
       </label>
 
-      <section className="rounded-lg bg-[#F7F7F5] p-4" aria-label="Order total">
-        <div className="flex justify-between gap-4 text-sm"><span>Ticket subtotal</span><strong>{formatUGX(subtotal)}</strong></div>
-        <div className="mt-2 flex justify-between gap-4 text-sm"><span>PasiPay platform commission (7%)</span><span>{formatUGX(feeBreakdown.platformCommissionUgx)}</span></div>
-        <div className="mt-2 flex justify-between gap-4 text-sm">
-          <span>Mobile Money processing fee (3%){feeBearer === "organizer" ? " - organizer-borne" : ""}</span>
-          <span>{formatUGX(estimatedProviderFee)}</span>
+      <section className="checkout-order-summary" aria-labelledby="checkout-order-summary-heading">
+        <div className="checkout-order-summary-heading">
+          <h3 id="checkout-order-summary-heading">Order summary</h3>
+          <span>{selectedTicketCount} {selectedTicketCount === 1 ? "ticket" : "tickets"}</span>
         </div>
-        <div className="mt-3 flex justify-between gap-4 border-t border-[#E4E4E1] pt-3 font-extrabold">
+        <div className="checkout-summary-row"><span>Ticket subtotal</span><strong>{formatUGX(subtotal)}</strong></div>
+        <div className="checkout-summary-row"><span>PasiPay platform commission (7%)</span><span>{formatUGX(feeBreakdown.platformCommissionUgx)}</span></div>
+        <div className="checkout-summary-row checkout-summary-fee">
+          <span>Pesapal processing fee{feeBearer === "organizer" ? " - organizer-borne" : ""}</span>
+          <span>Confirmed during settlement reconciliation</span>
+        </div>
+        <div className="checkout-summary-total">
           <span>Total due</span><span>{formatUGX(feeBreakdown.buyerTotalUgx)}</span>
         </div>
-        <p className="mt-2 text-xs leading-5 text-[#5A5A5A]">
+        <p className="checkout-fee-notice">
           {feeBearer === "buyer"
-            ? "The buyer pays the Mobile Money processing fee in addition to the ticket subtotal."
-            : "The event Organizer absorbs the Mobile Money processing fee from their settlement."}
+            ? "Checkout is unavailable until the contracted Pesapal fee schedule is configured."
+            : "The Organizer bears Pesapal fees; the exact amount is recorded from the merchant settlement statement before payout."}
+        </p>
+        {error && <p className="checkout-form-error" role="alert">{error}</p>}
+        <button
+          className="checkout-submit-button"
+          type="submit"
+          disabled={submitting || tickets.length === 0 || subtotal === 0}
+        >
+          {submitting ? "Creating reservation..." : "Reserve tickets and pay"}
+        </button>
+        <p className="checkout-reservation-note">
+          Your tickets are held for 15 minutes. No ticket is issued until Pesapal confirms payment.
         </p>
       </section>
 
-      {error && <p className="text-sm text-[#B42318]" role="alert">{error}</p>}
-      <button
-        className="w-full rounded-md bg-[#E87524] px-4 py-3 text-sm font-extrabold text-white hover:bg-[#C95712] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-        type="submit"
-        disabled={submitting || tickets.length === 0 || subtotal === 0}
-      >
-        {submitting ? "Creating reservation..." : "Reserve tickets and pay"}
-      </button>
-      <p className="text-xs leading-5 text-[#5A5A5A]">Your tickets are held for 15 minutes. No ticket is issued until Flutterwave confirms payment.</p>
     </form>
   );
 }

@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, MapPin, ShieldCheck, Ticket, UserRound } from "lucide-react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getEventStatusInfo } from "@/features/events/event-status";
 
 export default async function AdminEventDetailsPage({
   params,
@@ -12,7 +13,7 @@ export default async function AdminEventDetailsPage({
   const supabase = await createClient();
   const { data: event, error } = await supabase
     .from("events")
-    .select("id, organizer_id, name, description, venue, starts_at, status")
+    .select("id, organizer_id, name, description, venue, starts_at, ends_at, status")
     .eq("id", eventId)
     .maybeSingle();
 
@@ -20,6 +21,7 @@ export default async function AdminEventDetailsPage({
     return <p role="alert">Event details could not be loaded. Refresh and try again.</p>;
   }
   if (!event) notFound();
+  const statusInfo = getEventStatusInfo(event);
 
   const [payoutResult, ticketTypesResult, ticketsResult, checksResult] = await Promise.all([
     supabase.from("organizer_payout_accounts").select("legal_name").eq("organizer_id", event.organizer_id).maybeSingle(),
@@ -37,65 +39,91 @@ export default async function AdminEventDetailsPage({
   const validChecks = checks.filter((check) => check.result === "valid").length;
 
   return (
-    <div className="space-y-6">
-      <Link href="/admin/events" className="inline-flex items-center gap-2 text-sm font-bold text-[#5A5A5A] hover:text-[#171717]">
-        <ArrowLeft aria-hidden="true" className="h-4 w-4" /> All events
+    <div className="admin-event-detail">
+      <Link href="/admin/events" className="admin-event-back" aria-label="Back to all events">
+        <ArrowLeft aria-hidden="true" />
+        <span>All events</span>
       </Link>
-      <header>
-        <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#5A5A5A]">Read-only event view</p>
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+      <header className="admin-event-detail-hero">
+        <div className="admin-event-detail-heading">
+          <p className="admin-page-eyebrow">Read-only event view</p>
           <div>
-            <h2 className="text-3xl font-extrabold tracking-tight">{event.name}</h2>
-            <p className="mt-2 text-sm text-[#5A5A5A]">Seller: {payoutResult.data?.legal_name ?? "Not provided"}</p>
+            <h2>{event.name}</h2>
+            <span className={`status-badge status-${statusInfo.style}`}>{statusInfo.label}</span>
           </div>
-          <span className="rounded-full bg-[#F7F7F5] px-3 py-1 text-xs font-bold capitalize">{event.status}</span>
+          <p className="admin-event-seller">
+            <UserRound aria-hidden="true" />
+            Seller: <strong>{payoutResult.data?.legal_name ?? "Not provided"}</strong>
+          </p>
         </div>
-        {event.description && <p className="mt-3 max-w-3xl text-sm leading-6 text-[#5A5A5A]">{event.description}</p>}
+        {event.description && <p className="admin-event-description">{event.description}</p>}
       </header>
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Event summary">
-        <article className="rounded-xl border border-[#E4E4E1] bg-white p-4">
-          <h3 className="text-sm font-bold text-[#5A5A5A]">Event date</h3>
-          <p className="mt-2 font-extrabold">{new Intl.DateTimeFormat("en-UG", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Kampala" }).format(new Date(event.starts_at))}</p>
-          <p className="mt-1 text-sm text-[#5A5A5A]">{event.venue}</p>
+      <section className="admin-event-detail-grid" aria-label="Event summary">
+        <article className="admin-event-summary-card">
+          <span className="admin-event-summary-icon"><CalendarDays aria-hidden="true" /></span>
+          <div>
+            <h3>Event date</h3>
+            <p>{new Intl.DateTimeFormat("en-UG", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Kampala" }).format(new Date(event.starts_at))}</p>
+            <span><MapPin aria-hidden="true" />{event.venue}</span>
+          </div>
         </article>
-        <article className="rounded-xl border border-[#E4E4E1] bg-white p-4">
-          <h3 className="text-sm font-bold text-[#5A5A5A]">Tickets</h3>
-          <p className="mt-2 text-2xl font-extrabold">{tickets.length}</p>
-          <p className="mt-1 text-sm text-[#5A5A5A]">{usedTickets} currently marked used</p>
+        <article className="admin-event-summary-card">
+          <span className="admin-event-summary-icon"><Ticket aria-hidden="true" /></span>
+          <div>
+            <h3>Tickets</h3>
+            <p className="admin-event-summary-value">{tickets.length}</p>
+            <span>{usedTickets} currently marked used</span>
+          </div>
         </article>
-        <article className="rounded-xl border border-[#E4E4E1] bg-white p-4">
-          <h3 className="text-sm font-bold text-[#5A5A5A]">Recorded check-ins</h3>
-          <p className="mt-2 text-2xl font-extrabold">{validChecks}</p>
-          <p className="mt-1 text-sm text-[#5A5A5A]">Successful check attempts</p>
+        <article className="admin-event-summary-card">
+          <span className="admin-event-summary-icon"><CheckCircle2 aria-hidden="true" /></span>
+          <div>
+            <h3>Recorded check-ins</h3>
+            <p className="admin-event-summary-value">{validChecks}</p>
+            <span>Successful check attempts</span>
+          </div>
         </article>
-        <article className="rounded-xl border border-[#E4E4E1] bg-white p-4">
-          <h3 className="text-sm font-bold text-[#5A5A5A]">Payout readiness</h3>
-          <p className="mt-2 font-extrabold capitalize">{payoutResult.data ? "Organizer record available" : "No payout record"}</p>
-          <p className="mt-1 text-sm text-[#5A5A5A]">KYC approval requires Chief Admin review.</p>
+        <article className="admin-event-summary-card">
+          <span className="admin-event-summary-icon"><ShieldCheck aria-hidden="true" /></span>
+          <div>
+            <h3>Payout readiness</h3>
+            <p className="admin-event-summary-status">{payoutResult.data ? "Record available" : "No payout record"}</p>
+            <span>KYC approval requires Chief Admin review.</span>
+          </div>
         </article>
       </section>
-      <section className="rounded-xl border border-[#E4E4E1] bg-white p-5">
-        <h3 className="font-extrabold">Ticket types</h3>
+      <section className="admin-event-ticket-section">
+        <div className="admin-event-section-heading">
+          <div>
+            <p>Ticket inventory</p>
+            <h3>Ticket types</h3>
+          </div>
+          <span>{(ticketTypesResult.data ?? []).length} types</span>
+        </div>
         {(ticketTypesResult.data ?? []).length === 0 ? (
-          <p className="mt-3 text-sm text-[#5A5A5A]">No ticket types are configured.</p>
+          <div className="admin-event-ticket-empty">
+            <Ticket aria-hidden="true" />
+            <p>No ticket types are configured.</p>
+          </div>
         ) : (
-          <div className="mt-4 divide-y divide-[#E4E4E1]">
+          <div className="admin-event-ticket-list">
             {(ticketTypesResult.data ?? []).map((ticket) => (
-              <div key={ticket.id} className="flex flex-wrap justify-between gap-3 py-3">
+              <div key={ticket.id} className="admin-event-ticket-row">
                 <div>
-                  <p className="font-bold">{ticket.name} <span className="text-xs font-normal capitalize text-[#5A5A5A]">· {ticket.status}</span></p>
-                  {ticket.description && <p className="mt-1 text-sm text-[#5A5A5A]">{ticket.description}</p>}
-                  <p className="mt-1 text-xs text-[#5A5A5A]">{ticket.capacity.toLocaleString("en-UG")} capacity configured</p>
+                  <p>{ticket.name}</p>
+                  {ticket.description && <span>{ticket.description}</span>}
+                  <small>{ticket.capacity.toLocaleString("en-UG")} capacity configured · {ticket.status}</small>
                 </div>
-                <p className="font-bold">UGX {ticket.price_ugx.toLocaleString("en-UG")}</p>
+                <strong>UGX {ticket.price_ugx.toLocaleString("en-UG")}</strong>
               </div>
             ))}
           </div>
         )}
       </section>
-      <p className="rounded-lg border border-[#E4E4E1] bg-white p-4 text-sm leading-6 text-[#5A5A5A]">
-        Admin access is read-only. This page does not change event, ticket, check-in, or settlement records.
-      </p>
+      <div className="admin-event-readonly-note">
+        <ShieldCheck aria-hidden="true" />
+        <p><strong>Read-only access.</strong> This page does not change event, ticket, check-in or settlement records.</p>
+      </div>
     </div>
   );
 }

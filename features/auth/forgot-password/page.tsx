@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import { getApiData, getApiErrorMessage } from "@/lib/api/client";
 
 export default function ForgotPasswordPage() {
@@ -55,7 +56,16 @@ export default function ForgotPasswordPage() {
           {notice && <p role="status" aria-live="polite" className="rounded-md bg-[#EAF5EE] px-3 py-2 text-sm text-[#187A45]">{notice}</p>}
           <button type="submit" disabled={submitting} className="w-full rounded-md bg-[#E87524] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-60">{submitting ? "Sending request..." : "Send reset link"}</button>
         </form>
-        <p className="mt-5 text-center text-sm"><Link className="font-bold underline underline-offset-4" href="/auth/sign-in">Back to sign in</Link></p>
+        <p className="mt-5 flex justify-center">
+          <Link
+            className="back-link"
+            href="/auth/sign-in"
+            aria-label="Back to sign in"
+            title="Back to sign in"
+          >
+            <ArrowLeft aria-hidden="true" />
+          </Link>
+        </p>
       </section>
     </main>
   );

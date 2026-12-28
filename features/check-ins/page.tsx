@@ -1,6 +1,5 @@
-import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, MapPin } from "lucide-react";
+import { CalendarDays, MapPin, ScanLine } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import UsherCheckInForm from "@/features/check-ins/usher-check-in-form";
 
@@ -24,32 +23,17 @@ export default async function UsherDashboardPage() {
 
   const { data: assignments, error: assignmentsError } = await supabase
     .from("usher_assignments")
-    .select("event_id, organizer_id")
+    .select("event_id, status")
     .eq("usher_id", userData.user.id)
-    .eq("status", "active");
+    .in("status", ["active", "pending"]);
+  const pendingRequests = (assignments ?? []).filter((assignment) => assignment.status === "pending").length;
   const eventIds = [...new Set((assignments ?? []).flatMap((assignment) =>
-    assignment.event_id ? [assignment.event_id] : []
+    assignment.status === "active" && assignment.event_id ? [assignment.event_id] : []
   ))];
-  const organizerIds = [...new Set((assignments ?? []).flatMap((assignment) =>
-    assignment.event_id === null ? [assignment.organizer_id] : []
-  ))];
-  const [specificEvents, organizerEvents] = await Promise.all([
-    eventIds.length
-      ? supabase.from("events").select("id, name, starts_at, venue").in("id", eventIds).eq("status", "active")
-      : Promise.resolve({ data: [], error: null }),
-    organizerIds.length
-      ? supabase.from("events").select("id, name, starts_at, venue").in("organizer_id", organizerIds).eq("status", "active")
-      : Promise.resolve({ data: [], error: null }),
-  ]);
-  const eventByUniqueId = new Map([
-    ...(specificEvents.data ?? []).map((event) => [event.id, event] as const),
-    ...(organizerEvents.data ?? []).map((event) => [event.id, event] as const),
-  ]);
-  const eventsResult = {
-    data: [...eventByUniqueId.values()].sort((a, b) => a.starts_at.localeCompare(b.starts_at)),
-    error: specificEvents.error ?? organizerEvents.error,
-  };
-  const assignedEventIds = eventsResult.data.map((event) => event.id);
+  const eventsResult = eventIds.length
+    ? await supabase.from("events").select("id, name, starts_at, venue").in("id", eventIds).eq("status", "active")
+    : { data: [], error: null };
+  const assignedEventIds = (eventsResult.data ?? []).map((event) => event.id);
   const checksResult = assignedEventIds.length
     ? await supabase.from("check_ins").select("id, event_id, ticket_id, created_at").eq("usher_id", userData.user.id).eq("result", "valid").in("event_id", assignedEventIds).order("created_at", { ascending: false }).limit(20)
     : { data: [], error: null };
@@ -71,19 +55,20 @@ export default async function UsherDashboardPage() {
 
   return (
     <main className="page-shell">
-      <header className="topbar">
-        <Image className="brand" src="/pasipay-logo.svg" alt="PasiPay" width={184} height={48} />
-        <span className="step">Usher workspace</span>
-      </header>
       <section className="usher-dashboard-layout">
-        <Link className="back-link" href="/"><ArrowLeft aria-hidden="true" /> Home</Link>
-        <div className="organizer-heading">
+        <header className="usher-page-heading">
           <div>
-            <p className="eyebrow">Usher workspace</p>
+            <p className="usher-page-eyebrow">Usher workspace</p>
             <h1>Event check-in</h1>
-            <p className="intro">Assigned events and successful check-in records from Supabase.</p>
+            <p>Scan tickets at the gate, verify attendees, and review your recent activity.</p>
           </div>
-        </div>
+          <span className="usher-page-heading-icon"><ScanLine aria-hidden="true" /></span>
+        </header>
+        {pendingRequests > 0 && (
+          <div className="pending-card" role="status">
+            Your Usher signup is awaiting Organizer approval and active event assignments. Check-in access will appear here after both are set.
+          </div>
+        )}
         {loadError ? (
           <div className="empty-state draft-status-error" role="alert">
             <h2>Usher data could not be loaded</h2>
@@ -91,6 +76,7 @@ export default async function UsherDashboardPage() {
           </div>
         ) : (
           <>
+            <UsherCheckInForm events={events.map((event) => ({ id: event.id, name: event.name }))} />
             <div className="usher-dashboard-grid">
               <section className="details-card usher-dashboard-card" aria-labelledby="assigned-events-heading">
                 <div className="usher-dashboard-card-heading">
@@ -99,8 +85,10 @@ export default async function UsherDashboardPage() {
                 </div>
                 {events.length === 0 ? (
                   <div className="empty-state usher-dashboard-empty" role="status">
-                    <h3>No active events assigned</h3>
-                    <p>Ask an Organizer to assign your account to an active event.</p>
+                    <h3>{pendingRequests > 0 ? "Waiting for Organizer approval" : "No active events assigned"}</h3>
+                    <p>{pendingRequests > 0
+                      ? "You will be able to check in tickets for this Organizer’s events after they approve your request."
+                      : "Ask an Organizer for their Organizer ID, then request access when creating your Usher account."}</p>
                   </div>
                 ) : (
                   <div className="usher-event-options">
@@ -142,7 +130,6 @@ export default async function UsherDashboardPage() {
                 )}
               </section>
             </div>
-            <UsherCheckInForm events={events.map((event) => ({ id: event.id, name: event.name }))} />
           </>
         )}
       </section>

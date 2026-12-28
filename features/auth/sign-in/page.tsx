@@ -21,7 +21,11 @@ export default function LoginPage() {
       const response = await fetch("/api/v1/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+          next: new URLSearchParams(window.location.search).get("next"),
+        }),
       });
       const data: unknown = await response.json();
 
@@ -57,7 +61,7 @@ export default function LoginPage() {
         </p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Sign in</h1>
         <p className="mt-2 text-sm leading-6 text-[#5A5A5A]">
-          Organizers, Ushers, and operations staff can sign in. Ticket buyers do not need an account.
+          Attendees, Organizers, and Ushers can sign in to their PasiPay accounts.
         </p>
 
         <form className="mt-6 space-y-4" onSubmit={submit}>
@@ -99,7 +103,7 @@ export default function LoginPage() {
 
         <div className="mt-5 flex flex-wrap justify-between gap-3 text-sm">
           <Link href="/auth/sign-up" className="font-bold underline underline-offset-4">
-            Create Organizer account
+            Create an account
           </Link>
           <Link href="/auth/forgot-password" className="font-bold underline underline-offset-4">
             Forgot password

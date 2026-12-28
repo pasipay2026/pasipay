@@ -2,16 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 
-const documentFields = [
-  { name: "identity_document", label: "National ID, passport, or director ID", required: true },
-  { name: "payout_proof", label: "Proof of payout-account ownership", required: true },
-  { name: "business_registration", label: "Certificate of incorporation (businesses)", required: false },
-  { name: "beneficial_ownership", label: "Beneficial-ownership evidence (if needed)", required: false },
-] as const;
-
 export function KycSubmissionForm() {
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
+  const [legalName, setLegalName] = useState("");
+  const [entityType, setEntityType] = useState<"individual" | "registered_business">("individual");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -33,6 +28,8 @@ export function KycSubmissionForm() {
       setStatus("success");
       setMessage("KYC documents submitted securely. Chief Admin review is pending.");
       formElement.reset();
+      setLegalName("");
+      setEntityType("individual");
     } catch {
       setStatus("error");
       setMessage("The KYC service could not be reached. Your information was not confirmed as submitted.");
@@ -42,7 +39,7 @@ export function KycSubmissionForm() {
   return (
     <form onSubmit={submit} className="space-y-5 rounded-xl border border-[#E4E4E1] bg-white p-5">
       <div>
-        <h3 className="font-extrabold">Submit KYC and payout details</h3>
+        <h3 className="font-extrabold">Submit KYC documents</h3>
         <p className="mt-1 text-sm leading-6 text-[#5A5A5A]">
           Documents are private, limited to you and Chief Admin reviewers, and retained for seven years after closure or final settlement. Rejected documents are purged after 30 days.
         </p>
@@ -50,58 +47,70 @@ export function KycSubmissionForm() {
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1 text-sm font-bold">
           Legal entity
-          <select name="legal_entity_type" required className="w-full rounded-lg border border-[#E4E4E1] p-3 font-normal">
+          <select
+            name="legal_entity_type"
+            required
+            value={entityType}
+            onChange={(event) => setEntityType(event.target.value as "individual" | "registered_business")}
+            className="w-full rounded-lg border border-[#E4E4E1] p-3 font-normal"
+          >
             <option value="individual">Individual</option>
             <option value="registered_business">Registered business</option>
           </select>
         </label>
         <label className="space-y-1 text-sm font-bold">
-          Legal name
-          <input name="legal_name" required maxLength={200} autoComplete="organization" className="w-full rounded-lg border border-[#E4E4E1] p-3 font-normal" />
+          {entityType === "individual" ? "Name exactly as shown on National ID" : "Registered business name"}
+          <input
+            name="legal_name"
+            required
+            maxLength={200}
+            autoComplete={entityType === "individual" ? "name" : "organization"}
+            value={legalName}
+            onChange={(event) => setLegalName(event.target.value)}
+            className="w-full rounded-lg border border-[#E4E4E1] p-3 font-normal"
+          />
         </label>
         <label className="space-y-1 text-sm font-bold">
-          NIN, passport, or registration number
-          <input name="identity_number" required minLength={4} maxLength={64} autoComplete="off" className="w-full rounded-lg border border-[#E4E4E1] p-3 font-normal" />
-        </label>
-        <label className="space-y-1 text-sm font-bold">
-          URA TIN (required for registered businesses)
-          <input name="ura_tin" maxLength={64} autoComplete="off" className="w-full rounded-lg border border-[#E4E4E1] p-3 font-normal" />
-        </label>
-        <label className="space-y-1 text-sm font-bold">
-          Payout destination
-          <select name="payout_destination_type" required className="w-full rounded-lg border border-[#E4E4E1] p-3 font-normal">
-            <option value="bank">Ugandan bank</option>
-            <option value="mtn_momo">MTN Mobile Money</option>
-            <option value="airtel_momo">Airtel Mobile Money</option>
-          </select>
-        </label>
-        <label className="space-y-1 text-sm font-bold">
-          Bank/operator code
-          <input name="account_bank" required maxLength={32} placeholder="Bank code, MTN, or AIRTEL" autoComplete="off" className="w-full rounded-lg border border-[#E4E4E1] p-3 font-normal" />
-        </label>
-        <label className="space-y-1 text-sm font-bold">
-          Account number or Mobile Money MSISDN
-          <input name="account_number" required minLength={6} maxLength={34} autoComplete="off" className="w-full rounded-lg border border-[#E4E4E1] p-3 font-normal" />
-        </label>
-        <label className="space-y-1 text-sm font-bold">
-          Bank branch code (bank accounts)
-          <input name="branch_code" maxLength={32} autoComplete="off" className="w-full rounded-lg border border-[#E4E4E1] p-3 font-normal" />
+          National Identification Number (NIN)
+          <input name="nin" required minLength={4} maxLength={64} autoComplete="off" placeholder="Enter the organiser's NIN" className="w-full rounded-lg border border-[#E4E4E1] p-3 font-normal" />
         </label>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        {documentFields.map((field) => (
-          <label key={field.name} className="space-y-1 text-sm font-bold">
-            {field.label}
+        <label className="space-y-1 text-sm font-bold">
+          Front of National ID
+          <input
+            name="national_id_front"
+            type="file"
+            accept="application/pdf,image/jpeg,image/png"
+            required
+            className="block w-full rounded-lg border border-[#E4E4E1] p-3 text-sm font-normal"
+          />
+          <span className="block text-xs font-normal text-[#5A5A5A]">Clear front side; PDF, JPG, or PNG; maximum 5 MB.</span>
+        </label>
+        <label className="space-y-1 text-sm font-bold">
+          Back of National ID
+          <input
+            name="national_id_back"
+            type="file"
+            accept="application/pdf,image/jpeg,image/png"
+            required
+            className="block w-full rounded-lg border border-[#E4E4E1] p-3 text-sm font-normal"
+          />
+          <span className="block text-xs font-normal text-[#5A5A5A]">Clear back side; PDF, JPG, or PNG; maximum 5 MB.</span>
+        </label>
+        {entityType === "registered_business" && (
+          <label className="space-y-1 text-sm font-bold">
+            Certificate of incorporation
             <input
-              name={field.name}
+              name="certificate_of_incorporation"
               type="file"
               accept="application/pdf,image/jpeg,image/png"
-              required={field.required}
+              required
               className="block w-full rounded-lg border border-[#E4E4E1] p-3 text-sm font-normal"
             />
-            <span className="block text-xs font-normal text-[#5A5A5A]">PDF, JPG, or PNG; maximum 5 MB.</span>
+            <span className="block text-xs font-normal text-[#5A5A5A]">Official certificate; PDF, JPG, or PNG; maximum 5 MB.</span>
           </label>
-        ))}
+        )}
       </div>
       <button
         type="submit"

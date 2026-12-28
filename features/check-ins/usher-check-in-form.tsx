@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
+import { CalendarDays, Camera, ScanLine, ShieldCheck, TicketCheck } from "lucide-react";
 
 type AssignedEvent = { id: string; name: string };
 type Result = {
@@ -26,6 +28,75 @@ export default function UsherCheckInForm({ events }: { events: AssignedEvent[] }
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const scannerControls = useRef<IScannerControls | null>(null);
+  const scanInFlight = useRef(false);
+
+  useEffect(() => () => scannerControls.current?.stop(), []);
+
+  async function checkQrTicket(code: string) {
+    if (scanInFlight.current) return;
+    scanInFlight.current = true;
+    scannerControls.current?.stop();
+    setScanning(false);
+    setSubmitting(true);
+    setError("");
+    setResult(null);
+    try {
+      const response = await fetch("/api/v1/usher/check-ins", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event_id: eventId, ticket_code: code, method: "qr" }),
+      });
+      const payload: unknown = await response.json();
+      if (!response.ok) throw new Error(getErrorMessage(payload));
+      if (!isRecord(payload) || !isRecord(payload.data) || typeof payload.data.result !== "string") {
+        throw new Error("QR check-in returned an unexpected response.");
+      }
+      setResult({
+        result: payload.data.result,
+        ticket_type: typeof payload.data.ticket_type === "string" ? payload.data.ticket_type : undefined,
+      });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "QR check-in could not be completed.");
+    } finally {
+      setSubmitting(false);
+      scanInFlight.current = false;
+    }
+  }
+
+  async function startScanner() {
+    setError("");
+    setResult(null);
+    if (!navigator.mediaDevices?.getUserMedia || !videoRef.current) {
+      setError("Camera scanning requires a supported browser and a secure HTTPS connection.");
+      return;
+    }
+    try {
+      scannerControls.current?.stop();
+      const reader = new BrowserMultiFormatReader();
+      scannerControls.current = await reader.decodeFromVideoDevice(
+        undefined,
+        videoRef.current,
+        (decoded, _error, controls) => {
+          scannerControls.current = controls;
+          if (decoded && !scanInFlight.current) void checkQrTicket(decoded.getText());
+        },
+      );
+      setScanning(true);
+    } catch {
+      scannerControls.current?.stop();
+      setScanning(false);
+      setError("The camera could not be started. Check browser permission and camera availability.");
+    }
+  }
+
+  function stopScanner() {
+    scannerControls.current?.stop();
+    scannerControls.current = null;
+    setScanning(false);
+  }
 
   async function checkTicket(submission: FormEvent<HTMLFormElement>) {
     submission.preventDefault();
@@ -66,15 +137,15 @@ export default function UsherCheckInForm({ events }: { events: AssignedEvent[] }
 
   const resultPresentation = result?.result === "valid"
     ? {
-      title: "Ticket valid - admit attendee",
+      title: result.security_code_matches === undefined ? "Ticket verified and checked in" : "Ticket valid - admit attendee",
       tone: "bg-[#EAF5EE] text-[#187A45]",
-      detail: `${result.ticket_type ?? "Ticket"} · Security code: ${result.security_code_matches ? "MATCH" : "NO MATCH"}`,
+      detail: `${result.ticket_type ?? "Ticket"}${result.security_code_matches === undefined ? " · QR verified" : ` · Security code: ${result.security_code_matches ? "MATCH" : "NO MATCH"}`}`,
     }
     : result?.result === "already_used"
       ? {
         title: "Ticket already used",
         tone: "bg-[#FFF1F0] text-[#B42318]",
-        detail: `${result.ticket_type ?? "Ticket"} · Security code: ${result.security_code_matches ? "MATCH" : "NO MATCH"}`,
+        detail: `${result.ticket_type ?? "Ticket"}${result.security_code_matches === undefined ? " · QR already scanned" : ` · Security code: ${result.security_code_matches ? "MATCH" : "NO MATCH"}`}`,
       }
       : result
         ? {
@@ -85,44 +156,89 @@ export default function UsherCheckInForm({ events }: { events: AssignedEvent[] }
         : null;
 
   return (
-    <section className="rounded-xl border border-[#E4E4E1] bg-white p-5 sm:p-6" aria-labelledby="check-ticket-heading">
-      <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#5A5A5A]">Gate check</p>
-      <h2 id="check-ticket-heading" className="mt-2 text-xl font-extrabold">Check a ticket</h2>
+    <section className="usher-checkin-panel" aria-labelledby="check-ticket-heading">
+      <header className="usher-checkin-heading">
+        <div className="usher-checkin-title">
+          <span className="usher-checkin-title-icon"><ScanLine aria-hidden="true" /></span>
+          <div>
+            <p className="usher-checkin-eyebrow">Gate check</p>
+            <h2 id="check-ticket-heading">Check a ticket</h2>
+            <p>Scan a ticket or verify its code before admitting an attendee.</p>
+          </div>
+        </div>
+        <span className="usher-checkin-secure"><ShieldCheck aria-hidden="true" /> Secure validation</span>
+      </header>
       {events.length === 0 ? (
-        <div className="mt-4 rounded-lg bg-[#F7F7F5] p-4" role="status">
-          <p className="font-bold">No active assigned event</p>
-          <p className="mt-1 text-sm text-[#5A5A5A]">Ticket checking is available after an Organizer assigns you to an active event.</p>
+        <div className="usher-checkin-empty" role="status">
+          <CalendarDays aria-hidden="true" />
+          <div>
+            <p>No active assigned event</p>
+            <span>Ticket checking is available after an Organizer assigns you to an active event.</span>
+          </div>
         </div>
       ) : (
-        <form className="mt-4 space-y-4" onSubmit={checkTicket}>
-          <label className="block text-sm font-bold" htmlFor="check-event">
-            Assigned event
-            <select id="check-event" className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 font-normal" value={eventId} onChange={(change) => setEventId(change.target.value)} required>
+        <div className="usher-checkin-body">
+          <label className="usher-checkin-event" htmlFor="check-event">
+            <span><CalendarDays aria-hidden="true" /> Assigned event</span>
+            <select id="check-event" value={eventId} onChange={(change) => setEventId(change.target.value)} required>
               {events.map((event) => <option value={event.id} key={event.id}>{event.name}</option>)}
             </select>
           </label>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm font-bold" htmlFor="check-ticket-code">
-              Ticket code
-              <input id="check-ticket-code" className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 font-mono font-normal uppercase" value={ticketCode} onChange={(change) => setTicketCode(change.target.value.toUpperCase())} autoCapitalize="characters" autoComplete="off" maxLength={128} required />
-            </label>
-            <label className="block text-sm font-bold" htmlFor="check-security-code">
-              Attendee security code
-              <input id="check-security-code" className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 font-normal tracking-[0.25em]" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" minLength={6} maxLength={6} value={securityCode} onChange={(change) => setSecurityCode(change.target.value.replace(/\D/g, "").slice(0, 6))} required />
-            </label>
+          <div className="usher-checkin-methods">
+            <section className="usher-checkin-scan">
+              <div className="usher-checkin-method-heading">
+                <span><Camera aria-hidden="true" /></span>
+                <div>
+                  <h3>Scan QR code</h3>
+                  <p>A valid ticket is checked in immediately. Scan only for the selected event.</p>
+                </div>
+              </div>
+              <video ref={videoRef} className={`usher-checkin-video ${scanning ? "is-visible" : ""}`} muted playsInline />
+              <button
+                type="button"
+                className={`usher-checkin-scan-button${scanning ? " is-active" : ""}`}
+                onClick={scanning ? stopScanner : startScanner}
+                disabled={submitting || !eventId}
+              >
+                <Camera aria-hidden="true" />
+                {scanning ? "Stop camera" : "Start QR scanner"}
+              </button>
+            </section>
+            <form className="usher-checkin-manual" onSubmit={checkTicket}>
+              <div className="usher-checkin-method-heading">
+                <span><TicketCheck aria-hidden="true" /></span>
+                <div>
+                  <h3>Enter ticket details</h3>
+                  <p>Check a ticket manually using its code and the attendee's security code.</p>
+                </div>
+              </div>
+              <div className="usher-checkin-fields">
+                <label className="usher-checkin-field" htmlFor="check-ticket-code">
+                  Ticket code
+                  <input id="check-ticket-code" className="is-ticket-code" value={ticketCode} onChange={(change) => setTicketCode(change.target.value.toUpperCase())} autoCapitalize="characters" autoComplete="off" maxLength={128} required />
+                </label>
+                <label className="usher-checkin-field" htmlFor="check-security-code">
+                  Attendee security code
+                  <input id="check-security-code" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" minLength={6} maxLength={6} value={securityCode} onChange={(change) => setSecurityCode(change.target.value.replace(/\D/g, "").slice(0, 6))} required />
+                </label>
+              </div>
+              <p className="usher-checkin-privacy">
+                <ShieldCheck aria-hidden="true" />
+                The attendee's raw security code is never shown or returned. Only a match result is available.
+              </p>
+              <button className="usher-checkin-submit" type="submit" disabled={submitting || !eventId}>
+                {submitting ? "Checking ticket..." : "Check ticket"}
+              </button>
+            </form>
           </div>
-          <p className="text-xs leading-5 text-[#5A5A5A]">The attendee's raw security code is never shown or returned. Only match/no-match is available.</p>
-          {error && <p className="text-sm text-[#B42318]" role="alert">{error}</p>}
+          {error && <p className="usher-checkin-error" role="alert">{error}</p>}
           {resultPresentation && (
-            <div className={`rounded-lg p-4 ${resultPresentation.tone}`} role="status" aria-live="polite">
-              <p className="font-extrabold">{resultPresentation.title}</p>
-              <p className="mt-1 text-sm">{resultPresentation.detail}</p>
+            <div className={`usher-checkin-result ${resultPresentation.tone}`} role="status" aria-live="polite">
+              <p>{resultPresentation.title}</p>
+              <span>{resultPresentation.detail}</span>
             </div>
           )}
-          <button className="rounded-md bg-[#E87524] px-4 py-3 text-sm font-extrabold text-white hover:bg-[#C95712] disabled:cursor-not-allowed disabled:opacity-60" type="submit" disabled={submitting || !eventId}>
-            {submitting ? "Checking ticket..." : "Check ticket"}
-          </button>
-        </form>
+        </div>
       )}
     </section>
   );

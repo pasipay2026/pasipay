@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
-import { CheckCircle2, Clock3, TriangleAlert } from "lucide-react";
-import { SecurityCodeRecoveryForm } from "./security-code-recovery-form";
+import { CheckCircle2, Clock3, Download, Printer, TriangleAlert } from "lucide-react";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { convertSvgQrToPngDataUrl } from "@/services/qr-png";
 
 type OrderProps = { params: Promise<{ reference: string }> };
 
@@ -23,9 +24,23 @@ type OrderStatusRecord = {
   paid_at: string | null;
 };
 
+type OrderTicket = {
+  id: string;
+  ticket_code: string;
+  status: "active" | "used";
+  ticket_type: string;
+  qr_code_data_url: string;
+};
+
+type OrderTicketData = {
+  event: { name: string; starts_at: string; venue: string };
+  tickets: OrderTicket[];
+};
+
 type PageState =
   | { kind: "loading" }
   | { kind: "not_found" }
+  | { kind: "rate_limited" }
   | { kind: "unavailable" }
   | { kind: "loaded"; order: OrderStatusRecord };
 
@@ -48,13 +63,58 @@ function isOrderStatusRecord(value: unknown): value is OrderStatusRecord {
   );
 }
 
+function formatEventDate(value: string) {
+  return new Intl.DateTimeFormat("en-UG", {
+    dateStyle: "long",
+    timeStyle: "short",
+    timeZone: "Africa/Kampala",
+  }).format(new Date(value));
+}
+
 export default function OrderStatusPage({ params }: OrderProps) {
   const { reference } = use(params);
   const [state, setState] = useState<PageState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [ticketData, setTicketData] = useState<OrderTicketData | null>(null);
+  const [ticketError, setTicketError] = useState(false);
+
+  useEffect(() => {
+    if (state.kind !== "loaded" || state.order.status !== "paid") return;
+    const controller = new AbortController();
+    setTicketError(false);
+    fetch(`/api/v1/public/orders/${encodeURIComponent(reference)}/tickets`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Ticket details could not be loaded.");
+        const payload: unknown = await response.json();
+        if (!payload || typeof payload !== "object" || !("data" in payload)
+          || !payload.data || typeof payload.data !== "object"
+          || !("event" in payload.data) || !("tickets" in payload.data)
+          || !Array.isArray(payload.data.tickets)) {
+          throw new Error("Ticket response was incomplete.");
+        }
+        const orderData = payload.data as OrderTicketData;
+        const tickets = await Promise.all(orderData.tickets.map(async (ticket) => ({
+          ...ticket,
+          qr_code_data_url: await convertSvgQrToPngDataUrl(ticket.qr_code_data_url),
+        })));
+        if (controller.signal.aborted) return;
+        setTicketData({ ...orderData, tickets });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
+        setTicketError(true);
+      });
+    return () => controller.abort();
+  }, [attempt, reference, state]);
 
   useEffect(() => {
     const controller = new AbortController();
+    let retryTimer: number | undefined;
+    let active = true;
+    let delay = 3000;
     setState({ kind: "loading" });
 
     async function loadOrderStatus() {
@@ -65,6 +125,10 @@ export default function OrderStatusPage({ params }: OrderProps) {
         });
         if (response.status === 404) {
           setState({ kind: "not_found" });
+          return;
+        }
+        if (response.status === 429) {
+          setState({ kind: "rate_limited" });
           return;
         }
         if (!response.ok) {
@@ -83,6 +147,12 @@ export default function OrderStatusPage({ params }: OrderProps) {
           return;
         }
         setState({ kind: "loaded", order: payload.data });
+        if (active && payload.data.status === "pending") {
+          retryTimer = window.setTimeout(() => {
+            void loadOrderStatus();
+          }, delay);
+          delay = Math.min(delay * 1.5, 15000);
+        }
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         setState({ kind: "unavailable" });
@@ -90,40 +160,58 @@ export default function OrderStatusPage({ params }: OrderProps) {
     }
 
     void loadOrderStatus();
-    return () => controller.abort();
+    return () => {
+      active = false;
+      controller.abort();
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+    };
   }, [attempt, reference]);
 
   if (state.kind === "loading") return (
-    <main className="min-h-[calc(100vh-150px)] bg-[#F7F7F5] px-5 py-12" aria-busy="true">
-      <div className="mx-auto max-w-2xl animate-pulse space-y-4"><div className="h-8 w-48 rounded bg-[#E4E4E1]" /><div className="h-48 rounded-xl bg-white" /></div>
+    <main className="order-page order-page-state" aria-busy="true">
+      <LoadingSpinner label="Loading order status" size="lg" />
     </main>
   );
 
   if (state.kind === "not_found") return (
-    <main className="min-h-[calc(100vh-150px)] bg-[#F7F7F5] px-5 py-12">
-      <section className="mx-auto max-w-2xl rounded-xl border border-[#E4E4E1] bg-white p-6">
-        <TriangleAlert className="h-6 w-6 text-[#B42318]" aria-hidden="true" />
-        <h1 className="mt-3 text-2xl font-extrabold">Order not found</h1>
-        <p className="mt-2 text-sm leading-6 text-[#5A5A5A]">No order matches this reference. Check the link or contact support if you already started checkout.</p>
-        <Link href="/help" className="mt-5 inline-flex rounded-md border border-[#E4E4E1] px-4 py-2.5 text-sm font-bold">Get help</Link>
+    <main className="order-page order-page-state">
+      <section className="order-state-card">
+        <span className="order-state-icon order-state-icon-error"><TriangleAlert aria-hidden="true" /></span>
+        <p className="order-eyebrow">Attendee order</p>
+        <h1 className="order-state-title">Order not found</h1>
+        <p className="order-state-copy">No order matches this reference. Check the link or contact support if you already started checkout.</p>
+        <Link href="/help" className="order-state-action order-state-action-secondary">Get help</Link>
       </section>
     </main>
   );
 
   if (state.kind === "unavailable") return (
-    <main className="min-h-[calc(100vh-150px)] bg-[#F7F7F5] px-5 py-12">
-      <section className="mx-auto max-w-2xl rounded-xl border border-[#E4E4E1] bg-white p-6" role="alert">
-        <TriangleAlert className="h-6 w-6 text-[#B42318]" aria-hidden="true" />
-        <h1 className="mt-3 text-2xl font-extrabold">Order status is temporarily unavailable</h1>
-        <p className="mt-2 text-sm leading-6 text-[#5A5A5A]">Refresh to try again. This page does not confirm a payment or ticket while the order status is unavailable.</p>
-        <button type="button" onClick={() => setAttempt((current) => current + 1)} className="mt-5 inline-flex rounded-md bg-[#E87524] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#C95712]">Try again</button>
+    <main className="order-page order-page-state">
+      <section className="order-state-card" role="alert">
+        <span className="order-state-icon order-state-icon-error"><TriangleAlert aria-hidden="true" /></span>
+        <p className="order-eyebrow">Attendee order</p>
+        <h1 className="order-state-title">Order status is temporarily unavailable</h1>
+        <p className="order-state-copy">Refresh to try again. This page does not confirm a payment or ticket while the order status is unavailable.</p>
+        <button type="button" onClick={() => setAttempt((current) => current + 1)} className="order-state-action">Try again</button>
+      </section>
+    </main>
+  );
+
+  if (state.kind === "rate_limited") return (
+    <main className="order-page order-page-state">
+      <section className="order-state-card" role="status">
+        <span className="order-state-icon"><Clock3 aria-hidden="true" /></span>
+        <p className="order-eyebrow">Attendee order</p>
+        <h1 className="order-state-title">Too many status checks</h1>
+        <p className="order-state-copy">Wait a moment before checking this order again.</p>
+        <button type="button" onClick={() => setAttempt((current) => current + 1)} className="order-state-action">Try again</button>
       </section>
     </main>
   );
 
   const { order } = state;
   const statusCopy = order.status === "paid"
-    ? { label: "Payment confirmed", detail: "This status comes from the order record. Check ticket delivery separately.", icon: CheckCircle2, tone: "text-[#187A45] bg-[#EAF5EE]" }
+    ? { label: "Payment confirmed", detail: "Your tickets are ready to view and save below.", icon: CheckCircle2, tone: "text-[#187A45] bg-[#EAF5EE]" }
     : order.status === "disputed"
       ? { label: "Payment dispute under review", detail: "No refund or ticket change is presented as complete.", icon: TriangleAlert, tone: "text-[#B42318] bg-[#FFF1F0]" }
       : order.status === "pending"
@@ -132,24 +220,102 @@ export default function OrderStatusPage({ params }: OrderProps) {
   const StatusIcon = statusCopy.icon;
 
   return (
-    <main className="min-h-[calc(100vh-150px)] bg-[#F7F7F5] px-5 py-12">
-      <section className="mx-auto max-w-2xl">
-        <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#5A5A5A]">Order status</p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Order {order.order_reference}</h1>
-        <div className="mt-6 rounded-xl border border-[#E4E4E1] bg-white p-5 sm:p-6">
-          <div className={`flex gap-3 rounded-lg p-4 ${statusCopy.tone}`} role="status">
-            <StatusIcon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-            <div><p className="text-sm font-extrabold">{statusCopy.label}</p><p className="mt-1 text-sm leading-5">{statusCopy.detail}</p></div>
+    <main className="order-page">
+      <section className="order-shell">
+        <header className="order-page-heading">
+          <div>
+            <p className="order-eyebrow">Attendee order</p>
+            <h1>{order.status === "paid" ? "Your tickets" : "Order status"}</h1>
           </div>
-          <dl className="mt-6 grid gap-4 sm:grid-cols-2">
-            <div><dt className="text-xs font-bold uppercase text-[#5A5A5A]">Created</dt><dd className="mt-1 font-bold">{new Date(order.created_at).toLocaleString("en-UG", { timeZone: "Africa/Kampala" })}</dd></div>
-            <div><dt className="text-xs font-bold uppercase text-[#5A5A5A]">Paid at</dt><dd className="mt-1 font-bold">{order.paid_at ? new Date(order.paid_at).toLocaleString("en-UG", { timeZone: "Africa/Kampala" }) : "Not recorded"}</dd></div>
+          <p className="order-reference"><span>Reference</span><code>{order.order_reference}</code></p>
+        </header>
+        <div className="order-content-card">
+          <div className={`order-status-banner ${statusCopy.tone}`} role="status">
+            <StatusIcon aria-hidden="true" />
+            <div>
+              <p className="order-status-label">{statusCopy.label}</p>
+              <p className="order-status-detail">{statusCopy.detail}</p>
+            </div>
+          </div>
+          <dl className="order-dates">
+            <div className="order-date-item">
+              <dt>Order created</dt>
+              <dd>{new Date(order.created_at).toLocaleString("en-UG", { timeZone: "Africa/Kampala" })}</dd>
+            </div>
+            <div className="order-date-item">
+              <dt>Payment recorded</dt>
+              <dd>{order.paid_at ? new Date(order.paid_at).toLocaleString("en-UG", { timeZone: "Africa/Kampala" }) : "Not recorded"}</dd>
+            </div>
           </dl>
-          <p className="mt-6 rounded-md border border-[#E4E4E1] px-3 py-2 text-xs leading-5 text-[#5A5A5A]">Buyer security codes are never shown here. PIN recovery verifies your order phone number; ticket delivery and replacement are separate actions.</p>
-          {(order.status === "paid" || order.status === "disputed") && (
-            <SecurityCodeRecoveryForm orderReference={order.order_reference} />
+          <p className="order-security-note">Keep your six-digit ticket PIN private. QR check-in is available from the ticket shown below.</p>
+          {order.status === "paid" && (
+            <section className="order-tickets-section" aria-labelledby="order-tickets-heading">
+              <div className="order-section-heading">
+                <div>
+                  <h2 id="order-tickets-heading">Your tickets</h2>
+                  <p>Show each QR code to an assigned usher at the event entrance. Keep ticket codes private.</p>
+                </div>
+                <div className="order-ticket-heading-actions">
+                  {ticketData && <span>{ticketData.tickets.length} {ticketData.tickets.length === 1 ? "ticket" : "tickets"}</span>}
+                  {ticketData && ticketData.tickets.length > 0 && (
+                    <button className="order-ticket-print-button" type="button" onClick={() => window.print()}>
+                      <Printer aria-hidden="true" />
+                      Download / print
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p className="ticket-save-notice" role="note">
+                <strong>Save your tickets now.</strong> Download each ticket QR as a PNG, or download/print all tickets as a PDF.
+              </p>
+              {ticketError ? (
+                <div className="order-ticket-error" role="alert">
+                  Ticket details or QR images could not be prepared. Refresh to try again.
+                  <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt((current) => current + 1)}>Retry</button>
+                </div>
+              ) : !ticketData ? (
+                <LoadingSpinner className="mt-4" label="Loading ticket details" size="sm" />
+              ) : (
+                <div className="order-ticket-list">
+                  {ticketData.tickets.map((ticket, index) => (
+                    <article key={ticket.id} className="order-ticket-card">
+                      <img src={ticket.qr_code_data_url} alt={`QR code for ticket ${index + 1}`} className="order-ticket-qr" />
+                      <div className="order-ticket-details">
+                        <p className="order-ticket-name">{ticket.ticket_type} · Ticket {index + 1}</p>
+                        <div className="order-ticket-identifiers">
+                          <div className="order-ticket-code">
+                            <span>Ticket ID</span>
+                            <code>{ticket.id}</code>
+                          </div>
+                          <div className="order-ticket-code">
+                            <span>Ticket code</span>
+                            <code>{ticket.ticket_code}</code>
+                          </div>
+                        </div>
+                        <a
+                          className="order-ticket-qr-download"
+                          href={ticket.qr_code_data_url}
+                          download={`pasipay-ticket-${index + 1}-qr.png`}
+                        >
+                          <Download aria-hidden="true" />
+                          Download QR (PNG)
+                        </a>
+                        <span className={`order-ticket-status${ticket.status === "active" ? " is-active" : " is-used"}`}>
+                          {ticket.status === "active" ? "Ready to scan" : "Already used"}
+                        </span>
+                        <p className="order-ticket-event">
+                          {ticketData.event.name} · {ticketData.event.venue}
+                          <br />
+                          {formatEventDate(ticketData.event.starts_at)}
+                        </p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
           )}
-          <Link href="/help" className="mt-5 inline-flex rounded-md bg-[#E87524] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#C95712]">View ticket support</Link>
+          <Link href="/help" className="order-support-link">View ticket support</Link>
         </div>
       </section>
     </main>

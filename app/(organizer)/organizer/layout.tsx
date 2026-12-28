@@ -2,7 +2,10 @@ import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { getAuthenticatedUser } from "@/lib/auth";
 import Link from "next/link";
-import SignOutButton from "@/components/layout/sign-out-button";
+import {
+  PortalHeader,
+  type PortalNavigationItem,
+} from "@/components/layout/portal-header";
 
 export default async function OrganizerLayout({ children }: { children: ReactNode }) {
   const user = await getAuthenticatedUser();
@@ -31,22 +34,17 @@ export default async function OrganizerLayout({ children }: { children: ReactNod
     );
   }
 
+  const navigation: PortalNavigationItem[] = [
+    { href: "/organizer", label: "Dashboard", icon: "dashboard" },
+    { href: "/organizer/events", label: "Events", icon: "events" },
+    { href: "/organizer/payout-settings", label: "Payout & KYC", icon: "payout" },
+    { href: "/organizer/settings", label: "Settings", icon: "settings" },
+    { href: "/", label: "Public site", icon: "public" },
+  ];
+
   return (
     <main className="min-h-screen bg-[#F7F7F5] text-[#171717]">
-      <header className="border-b border-[#E4E4E1] bg-white">
-        <div className="mx-auto flex max-w-[1080px] flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#5A5A5A]">PasiPay Organizer</p>
-            <h1 className="mt-1 text-lg font-extrabold">{user.name}</h1>
-          </div>
-          <nav aria-label="Organizer navigation" className="flex flex-wrap gap-2">
-            <Link href="/organizer/events" className="rounded-md px-3 py-2 text-sm font-bold hover:bg-[#F7F7F5]">Events</Link>
-            <Link href="/organizer/payout-settings" className="rounded-md px-3 py-2 text-sm font-bold hover:bg-[#F7F7F5]">Payout & KYC</Link>
-            <Link href="/organizer/settings" className="rounded-md px-3 py-2 text-sm font-bold hover:bg-[#F7F7F5]">Settings</Link>
-            <SignOutButton />
-          </nav>
-        </div>
-      </header>
+      <PortalHeader title="Organizer workspace" items={navigation} homeHref="/organizer" />
       <div className="mx-auto max-w-[1080px] px-5 py-8 sm:px-6">{children}</div>
     </main>
   );

@@ -45,14 +45,14 @@ export default async function OrganizerEventTransactionsPage({
       </header>
 
       <section className="organizer-layout">
-        <Link className="back-link" href={`/organizer/events/${eventId}`}>
-          <ArrowLeft aria-hidden="true" /> Event details
+        <Link className="back-link" href={`/organizer/events/${eventId}`} aria-label="Back to event details" title="Back to event details">
+          <ArrowLeft aria-hidden="true" />
         </Link>
         <div className="organizer-heading">
           <div>
             <p className="eyebrow">Live payment records</p>
             <h1>Transactions</h1>
-            <p className="intro">Payment and direct T+1 split settlement records for {event.name}.</p>
+            <p className="intro">Pesapal payment and post-event Organizer payout records for {event.name}.</p>
           </div>
         </div>
 
@@ -97,7 +97,7 @@ export default async function OrganizerEventTransactionsPage({
           </section>
         )}
         <p className="text-sm leading-6 text-[#5A5A5A]">
-          Flutterwave settles the Organizer's share directly to the verified payout account. PasiPay does not hold a withdrawable Organizer balance.
+          Ticket proceeds are collected into PasiPay's Pesapal merchant account. After the event and settlement reconciliation, an authorized two-person Chief Admin process pays the Organizer to the verified destination.
         </p>
       </section>
     </main>

@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import OrganizerUsherManagement from "@/features/check-ins/organizer/events/[eventId]/ushers/usher-management";
+import SignOutButton from "@/features/auth/sign-out-button";
 
 type Profile = {
   full_name: string;
@@ -89,7 +92,11 @@ export default function OrganizerSettingsPage() {
   }
 
   if (loading) {
-    return <div className="h-64 animate-pulse rounded-xl bg-white" aria-busy="true" />;
+    return (
+      <section className="loading-stage" aria-busy="true">
+        <LoadingSpinner label="Loading profile settings" size="lg" />
+      </section>
+    );
   }
 
   if (!profile) {
@@ -137,6 +144,14 @@ export default function OrganizerSettingsPage() {
         <h3 className="font-extrabold">Account security</h3>
         <p className="mt-2 text-sm text-[#5A5A5A]">Password updates use Supabase Authentication. Your email address is not editable from this form.</p>
       </aside>
+      <OrganizerUsherManagement />
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#E4E4E1] bg-white p-5">
+        <div>
+          <h3 className="font-extrabold">Sign out</h3>
+          <p className="mt-1 text-sm text-[#5A5A5A]">Sign out of your Organizer account on this device.</p>
+        </div>
+        <SignOutButton />
+      </section>
     </div>
   );
 }

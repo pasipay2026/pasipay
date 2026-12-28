@@ -2,56 +2,31 @@
 
 ## Project context
 
-PasiPay is a Ugandan event-ticketing software product developed and operated by **PasiTechnologies Limited**. Attendees can request and receive tickets via web or SMS, including when they do not have mobile data on their phones. Organizers set up events and complete KYC verification to receive direct split settlements, and ushers check tickets at the gate.
+PasiPay is a Ugandan event-ticketing software product developed and operated by **PasiTechnologies Limited**. Attendees create accounts, browse events, and purchase tickets on the web through Pesapal. After verified payment, ticket orders are linked to the attendee account and tickets with QR codes are available to save from the order page and My Tickets. Organizers complete KYC and are paid manually after the event and Pesapal settlement. Ushers register with an Organizer ID; the Organizer approves them for selected active events from Settings.
 
 Use white `#FFFFFF` for the main background, very light warm gray `#F7F7F5` for cards/sections, near-black `#171717` for text/headings, dark gray `#5A5A5A` for secondary text, orange `#E87524` with white text for primary actions, deep orange `#C95712` for hover/pressed states, dark green `#187A45` for success, pale green `#EAF5EE` for success backgrounds, and light gray `#E4E4E1` for borders. Use orange sparingly and keep green for confirmed success feedback.
 
-The SMS experience works without mobile data on the attendee’s phone, but it still depends on cellular service and the PasiPay backend being reachable. Do not describe it as fully offline.
+The Pesapal adapter supports explicit sandbox and live environments; sandbox remains the default. Supabase remains the data/auth platform and hosting targets Cloudflare Workers/OpenNext. Production use requires live credentials and a production IPN URL. Legacy provider routes are blocked.
 
 ## Agreed high-level flow
 
-1. **Organizer sets up an event & KYC payout account**
-   - Enter event name and basic details.
-   - Create ticket types with prices (in UGX) and available capacity.
-   - Complete KYC verification and payout destination details so PasiPay can register a Flutterwave subaccount (`POST /v3/subaccounts`).
-   - Review and activate the event.
-
-2. **Buyer requests a ticket (Web or SMS)**
-   - Checkout and SMS confirmations clearly disclose the **Organizer's legal name** as seller and **PasiPay (a product of PasiTechnologies Limited)** as disclosed collection agent.
-   - Buyer selects event and ticket tier/quantity.
-   - Keep SMS messages short and clear for basic phones.
-
-3. **Buyer pays via Flutterwave Split Checkout**
-   - Payment is initialized via Flutterwave with the Organizer's `subaccount_id` and PasiPay's platform commission split.
-   - Flutterwave settles the Organizer's net share directly to their verified account on a **T+1 business-day** schedule, while PasiPay's commission settles to PasiTechnologies Limited. PasiPay never holds third-party organizer funds.
-   - Explain the payment step clearly and handle failed, expired, or disputed transactions idempotently.
-
-4. **Ticket is issued**
-   - Issue a ticket only after Flutterwave's authenticated webhook (`charge.completed`) and API verification confirm payment.
-   - Send the buyer a unique high-entropy ticket code and concise event details (including disclosed Organizer name) by SMS.
-   - Provide a way to request a replacement (`LOST-TICKET`) if the message is lost.
-
-5. **Usher checks the ticket**
-   - Usher submits the ticket code via web or SMS.
-   - Return a clear result: valid, already used, or not found.
-   - A successful check-in must atomically mark the ticket as used so it cannot be accepted twice.
-
-6. **Handle exceptions & disputes**
-   - Define clear responses for payment failure, timeout, duplicate payment webhook, chargeback/dispute webhooks (`charge.dispute.create`), lost ticket, and refund requests.
-   - Maintain a 5-year append-only audit and financial ledger separating Organizer pass-through proceeds from PasiTechnologies agency commission.
+1. **Organizer completes identity KYC** and submits required identity documents for Chief Admin review.
+2. **Organizer sets up a payout destination separately** using a bank account, PayPal email, or Mobile Money. A Chief Admin reviews and approves it separately from KYC. Event activation requires both verified KYC and approved payout details.
+3. **Attendee checks out online** while signed in and receives a Pesapal hosted checkout link. The reservation is linked to the attendee account. The server verifies payment status, merchant reference, amount, and currency before issuing tickets.
+4. **Tickets are issued** after verified payment. Each ticket has a QR code available from the order page and My Tickets. Attendees can download/print tickets as PDF or take screenshots before the event.
+5. **Usher scans the QR code.** Server/database authorization confirms the usher's active event assignment and atomically marks a valid ticket used. Repeat scans return an already-used result.
+6. **After the event ends, the Organizer can request payout processing.** Chief Admin reconciles Pesapal settlement, requests the payout, and a different active Chief Admin approves it. The actual bank/Mobile Money transfer is then performed externally and its reference is recorded.
+7. **Refund requests** are Pesapal provider requests, not completed refunds until provider status confirms them. Ledger and audit records must reflect verified settlement and completed payout states only.
 
 ## How to work on this project
 
-- Build the product **one page at a time**.
-- Do not build the whole application or start implementing this flow automatically.
-- When asked to design or build a page, work only on that specific page.
-- The planned first page is the organizer’s event setup page (`/organizer/events/new`), built with typed mock data until backend/provider connections are explicitly requested.
-- Do not add unrequested pages, routes, APIs, database tables, or integrations.
+- The user has approved implementing account-based ticket ownership and role-specific Attendee, Organizer, and Usher flows across the UI, API, database, and tests.
+- Keep changes limited to those account/ticket flows and their directly connected navigation and documentation.
 
 ## Provider approval and release mode
 
-Provider onboarding, supported Flutterwave payout destinations, and Africa’s Talking shared-shortcode configuration are documented as confirmed in [PASIPAY_PROVIDER_AND_KYC_SPEC.md](./PASIPAY_PROVIDER_AND_KYC_SPEC.md). The current application still runs payment and SMS flows in sandbox mode. Do not enable live transactions until production credentials, compliance checks, and explicit launch sign-off are complete.
+Pesapal credentials/onboarding, database migration application, and explicit launch approval are prerequisites for production. Configure Pesapal live credentials and a production IPN before enabling live checkout; sandbox callbacks are not production payments.
 
 ## Immediate next step
 
-Build the **Organizer Event Setup page** (`/organizer/events/new`) using typed mock data when explicitly requested by the user.
+Complete provider onboarding and secret configuration, apply and validate database migrations, configure Cloudflare scheduled jobs, and run production readiness checks before enabling live checkout.

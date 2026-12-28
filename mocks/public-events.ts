@@ -12,6 +12,7 @@ export type PublicEvent = {
   date: string;
   startTime: string;
   venue: string;
+  category: string | null;
   ticketTypes: PublicTicketType[];
 };
 
@@ -23,6 +24,7 @@ const publicEvents: PublicEvent[] = [
     date: "2027-01-24",
     startTime: "12:00",
     venue: "Lugogo Cricket Oval",
+    category: "festival",
     ticketTypes: [
       { id: "entry", name: "Festival entry", priceUGX: 25000, capacity: 300 },
     ],

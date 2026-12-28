@@ -47,7 +47,9 @@ export default async function OrganizerEventTicketsPage({
       </header>
 
       <section className="organizer-layout">
-        <Link className="back-link" href={`/organizer/events/${eventId}`}><ArrowLeft aria-hidden="true" /> Event details</Link>
+        <Link className="back-link" href={`/organizer/events/${eventId}`} aria-label="Back to event details" title="Back to event details">
+          <ArrowLeft aria-hidden="true" />
+        </Link>
         <div className="organizer-heading">
           <div>
             <p className="eyebrow">Live event records</p>

@@ -6,10 +6,13 @@ const mocks = vi.hoisted(() => ({
   refundProvider: vi.fn(),
   adminRpc: vi.fn(),
   userRpc: vi.fn(),
+  createClient: vi.fn(),
   adminClient: vi.fn(),
   transaction: null as Record<string, unknown> | null,
-  replacement: null as Record<string, unknown> | null,
-  verifiedResult: null as Record<string, unknown> | null,
+  pendingOrder: null as Record<string, unknown> | null,
+  pesapalConfigured: false,
+  getPesapalStatus: vi.fn(),
+  submitPesapalOrder: vi.fn(),
 }));
 
 vi.mock("@/lib/api/v1", () => ({
@@ -31,17 +34,20 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(),
+  createClient: mocks.createClient,
 }));
 
-vi.mock("@/services/payments/flutterwave", () => ({
-  detectUgandaMobileNetwork: () => "MTN",
-  flutterwaveIsConfigured: () => true,
-  initiateSandboxMobileMoneyCharge: vi.fn(),
-  initiateSandboxFlutterwaveRefund: mocks.refundProvider,
-  verifyFlutterwaveWebhookHash: () => true,
-  verifySandboxFlutterwaveTransaction: vi.fn(async () => mocks.verifiedResult),
-}));
+vi.mock("@/services/payments/pesapal", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/services/payments/pesapal")>();
+  return {
+    ...actual,
+    getPesapalTransactionStatus: mocks.getPesapalStatus,
+    pesapalIsConfigured: () => mocks.pesapalConfigured,
+    pesapalRefundIsConfigured: () => true,
+    requestPesapalRefund: mocks.refundProvider,
+    submitPesapalOrder: mocks.submitPesapalOrder,
+  };
+});
 
 import { GET, POST } from "../../app/api/v1/[...segments]/route";
 
@@ -49,7 +55,6 @@ const userId = "11111111-1111-4111-8111-111111111111";
 const eventId = "22222222-2222-4222-8222-222222222222";
 const orderId = "33333333-3333-4333-8333-333333333333";
 const transactionId = "44444444-4444-4444-8444-444444444444";
-const replacementId = "55555555-5555-4555-8555-555555555555";
 const ticketId = "66666666-6666-4666-8666-666666666666";
 
 function queryFor(table: string) {
@@ -60,12 +65,16 @@ function queryFor(table: string) {
     eq: vi.fn(() => query),
     neq: vi.fn(() => query),
     in: vi.fn(() => query),
+    order: vi.fn(() => query),
+    limit: vi.fn(() => query),
     maybeSingle: vi.fn(async () => ({
       data: table === "payment_transactions"
         ? mocks.transaction
-        : table === "ticket_replacements"
-          ? mocks.replacement
-          : null,
+        : table === "orders"
+          ? mocks.pendingOrder
+          : table === "events"
+            ? { name: "Test event" }
+        : null,
       error: null,
     })),
     single: vi.fn(async () => ({ data: { id: transactionId }, error: null })),
@@ -93,30 +102,38 @@ function post(path: string, body: unknown, headers: Record<string, string> = {})
 describe("checkout, payment fulfillment, replacement, and check-in integration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.verifiedResult = {
-      status: "success",
-      data: {
-        status: "successful",
-        currency: "UGX",
-        tx_ref: "PP-TEST-REFERENCE",
-        amount: 103000,
-      },
-    };
     mocks.transaction = {
       id: transactionId,
       order_id: orderId,
-      provider_transaction_id: "flw-transaction-123",
+      provider_transaction_id: "pesapal-tracking-123",
       provider_reference: "PP-TEST-REFERENCE",
       replacement_id: null,
       kind: "ticket_sale",
       amount_ugx: 103000,
-      status: "pending",
+      status: "succeeded",
     };
-    mocks.replacement = { old_ticket_id: ticketId };
+    mocks.pesapalConfigured = false;
+    mocks.getPesapalStatus.mockResolvedValue({
+      amount: 103000,
+      currency: "UGX",
+      confirmation_code: "PESAPAL-CONFIRM-123",
+      merchant_reference: "PP-TEST-REFERENCE",
+      payment_status_description: "Completed",
+      status_code: 1,
+    });
+    mocks.submitPesapalOrder.mockResolvedValue({
+      trackingId: "pesapal-tracking-123",
+      redirectUrl: "https://checkout.pesapal.test/pay",
+    });
+    mocks.pendingOrder = {
+      id: orderId,
+      total_paid_ugx: 103000,
+    };
     mocks.rateLimit.mockResolvedValue(null);
+    mocks.refundProvider.mockResolvedValue({ status: "accepted" });
     mocks.requireUser.mockResolvedValue({
       ok: true,
-      context: { user: { id: userId }, supabase: { rpc: mocks.userRpc } },
+      context: { user: { id: userId, role: "attendee" }, supabase: { rpc: mocks.userRpc } },
     });
     mocks.adminRpc.mockImplementation(async (name: string) => {
       if (name === "create_reserved_order") {
@@ -138,10 +155,6 @@ describe("checkout, payment fulfillment, replacement, and check-in integration",
       }
       return { data: null, error: null };
     });
-    mocks.refundProvider.mockResolvedValue({
-      status: "success",
-      data: { flw_ref: "FLW-REFUND-123" },
-    });
     mocks.userRpc.mockResolvedValue({
       data: [{
         ticket_id: ticketId,
@@ -151,6 +164,9 @@ describe("checkout, payment fulfillment, replacement, and check-in integration",
         security_code_matches: true,
       }],
       error: null,
+    });
+    mocks.createClient.mockResolvedValue({
+      rpc: mocks.userRpc,
     });
     mocks.adminClient.mockReturnValue(apiClient());
   });
@@ -168,7 +184,7 @@ describe("checkout, payment fulfillment, replacement, and check-in integration",
     }
   });
 
-  it("creates a 15-minute guest reservation through the privileged RPC with an idempotency key", async () => {
+  it("creates and links a signed-in ticket buyer's 15-minute reservation", async () => {
     const response = await POST(post("/public/orders", {
       event_id: eventId,
       buyer_phone_e164: "+256771234567",
@@ -178,107 +194,341 @@ describe("checkout, payment fulfillment, replacement, and check-in integration",
     }, { "idempotency-key": "guest-checkout-request-0001" }));
 
     expect(response.status).toBe(201);
+    expect(mocks.requireUser).toHaveBeenCalledWith(["attendee", "organizer", "usher", "admin", "chief_admin"]);
     expect(mocks.adminRpc).toHaveBeenCalledWith("create_reserved_order", expect.objectContaining({
       p_event_id: eventId,
       p_security_code: "123456",
       p_idempotency_key: "guest-checkout-request-0001",
       p_channel: "web",
     }));
+    expect(mocks.adminRpc).toHaveBeenCalledWith("attach_order_to_attendee", {
+      p_order_id: orderId,
+      p_attendee_id: userId,
+    });
     expect((await response.json()).data.expires_at).toBe("2030-01-01T00:15:00.000Z");
   });
 
-  it("verifies and fulfills a successful Flutterwave webhook idempotently", async () => {
-    const response = await POST(post("/webhooks/flutterwave", {
-      event: "charge.completed",
-      data: { id: "flw-transaction-123", tx_ref: "PP-TEST-REFERENCE", status: "successful" },
-    }));
-
-    expect(response.status).toBe(200);
-    expect(mocks.adminRpc).toHaveBeenCalledWith("fulfill_paid_order", {
-      p_order_id: orderId,
-      p_provider_transaction_id: "flw-transaction-123",
-      p_provider_reference: "PP-TEST-REFERENCE",
+  it("does not create a reservation unless the buyer is signed in with an allowed role", async () => {
+    mocks.requireUser.mockResolvedValueOnce({
+      ok: false,
+      response: Response.json({ error: { code: "FORBIDDEN", message: "Sign in required" } }, { status: 403 }),
     });
-    expect((await response.json()).data.fulfilled).toBe(true);
+
+    const response = await POST(post("/public/orders", {
+      event_id: eventId,
+      buyer_phone_e164: "+256771234567",
+      buyer_name: "Buyer",
+      security_code: "123456",
+      items: [{ ticket_type_id: eventId, quantity: 1 }],
+    }, { "idempotency-key": "ticket-checkout-request-01" }));
+
+    expect(response.status).toBe(403);
+    expect(mocks.adminRpc).not.toHaveBeenCalled();
   });
 
-  it("completes replacement only after a verified replacement-fee webhook", async () => {
-    mocks.verifiedResult = {
-      status: "success",
-      data: {
-        status: "successful",
-        currency: "UGX",
-        tx_ref: "PP-TEST-REFERENCE",
-        amount: 5000,
-      },
+  it("does not return a successful reservation when account linking fails", async () => {
+    mocks.adminRpc
+      .mockResolvedValueOnce({
+        data: [{
+          order_id: orderId,
+          order_reference: "PP-ORDER-REFERENCE",
+          expires_at: "2030-01-01T00:15:00.000Z",
+          total_paid_ugx: 103000,
+        }],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: null, error: { message: "account link failed" } });
+
+    const response = await POST(post("/public/orders", {
+      event_id: eventId,
+      buyer_phone_e164: "+256771234567",
+      buyer_name: "Buyer",
+      security_code: "123456",
+      items: [{ ticket_type_id: eventId, quantity: 1 }],
+    }, { "idempotency-key": "attendee-checkout-link-0001" }));
+
+    expect(response.status).toBe(503);
+    expect((await response.json()).error.code).toBe("ORDER_ACCOUNT_LINK_FAILED");
+  });
+
+  it("retires automated ticket messaging and self-service PIN recovery", async () => {
+    const outboxResponse = await POST(post("/operations/whatsapp-outbox", {}));
+    const recoveryResponse = await POST(post("/public/security-code/recovery", {
+      phase: "request",
+      order_reference: "PP-0123456789ABCDEF0123456789ABCDEF0123",
+      phone_e164: "+256771234567",
+    }));
+
+    expect(outboxResponse.status).toBe(410);
+    expect(recoveryResponse.status).toBe(410);
+    expect(mocks.adminRpc).not.toHaveBeenCalled();
+  });
+
+  it("shows the underlying database error when attendee reservation creation fails", async () => {
+    mocks.adminRpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: "create_reserved_order: payout account is incomplete" },
+    });
+
+    const response = await POST(post("/public/orders", {
+      event_id: eventId,
+      buyer_phone_e164: "+256771234567",
+      buyer_name: "Guest",
+      security_code: "123456",
+      items: [{ ticket_type_id: eventId, quantity: 2 }],
+    }, { "idempotency-key": "guest-checkout-error-0001" }));
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toEqual({
+      code: "ORDER_CREATE_FAILED",
+      message: "create_reserved_order: payout account is incomplete",
+    });
+  });
+
+  it("prevents another ticket buyer from starting payment on a linked order", async () => {
+    mocks.pesapalConfigured = true;
+    mocks.pendingOrder = {
+      id: orderId,
+      attendee_id: "55555555-5555-4555-8555-555555555555",
+      status: "pending",
+      expires_at: "2030-01-01T00:15:00.000Z",
     };
+
+    const response = await POST(post(`/public/orders/${orderId}/payment`, {}));
+
+    expect(response.status).toBe(404);
+    expect((await response.json()).error.code).toBe("ORDER_NOT_FOUND");
+    expect(mocks.requireUser).toHaveBeenCalledWith(["attendee", "organizer", "usher", "admin", "chief_admin"]);
+    expect(mocks.submitPesapalOrder).not.toHaveBeenCalled();
+  });
+
+  it("allows a non-attendee buyer to start payment for their own linked order", async () => {
+    mocks.pesapalConfigured = true;
+    mocks.transaction = null;
+    mocks.pendingOrder = {
+      id: orderId,
+      attendee_id: userId,
+      event_id: eventId,
+      buyer_phone_e164: "+256771234567",
+      buyer_name: "Organizer",
+      status: "pending",
+      expires_at: "2030-01-01T00:15:00.000Z",
+      total_paid_ugx: 103000,
+      order_reference: "PP-ORDER-REFERENCE",
+    };
+    mocks.requireUser.mockResolvedValueOnce({
+      ok: true,
+      context: { user: { id: userId, role: "organizer" }, supabase: { rpc: mocks.userRpc } },
+    });
+
+    const response = await POST(post(`/public/orders/${orderId}/payment`, {}));
+
+    expect(response.status).toBe(200);
+    expect(mocks.requireUser).toHaveBeenCalledWith(["attendee", "organizer", "usher", "admin", "chief_admin"]);
+    expect(mocks.submitPesapalOrder).toHaveBeenCalledWith(expect.objectContaining({
+      reference: "PP-ORDER-REFERENCE",
+      amountUgx: 103000,
+    }));
+  });
+
+  it("keeps legacy unlinked orders payable without an account session", async () => {
+    mocks.pesapalConfigured = true;
+    mocks.transaction = null;
+    mocks.pendingOrder = {
+      id: orderId,
+      attendee_id: null,
+      event_id: eventId,
+      buyer_phone_e164: "+256771234567",
+      buyer_name: "Legacy buyer",
+      status: "pending",
+      expires_at: "2030-01-01T00:15:00.000Z",
+      total_paid_ugx: 103000,
+      order_reference: "PP-ORDER-REFERENCE",
+    };
+
+    const response = await POST(post(`/public/orders/${orderId}/payment`, {}));
+
+    expect(response.status).toBe(200);
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.submitPesapalOrder).toHaveBeenCalledWith(expect.objectContaining({
+      reference: "PP-ORDER-REFERENCE",
+      amountUgx: 103000,
+    }));
+  });
+
+  it.each([
+    "/webhooks/flutterwave",
+    "/webhooks/africastalking/inbound-sms",
+    "/webhooks/africastalking/delivery",
+  ])("returns a disabled response for legacy provider route %s", async (path) => {
+    const response = await POST(post(path, {}));
+
+    expect(response.status).toBe(410);
+    expect((await response.json()).error.code).toBe("LEGACY_PROVIDER_DISABLED");
+    expect(mocks.adminRpc).not.toHaveBeenCalledWith("fulfill_paid_order", expect.anything());
+  });
+
+  it("verifies Pesapal IPNs before fulfilling and retains the awaiting-settlement state", async () => {
+    mocks.pesapalConfigured = true;
     mocks.transaction = {
       id: transactionId,
-      order_id: null,
-      provider_transaction_id: "flw-transaction-123",
+      order_id: orderId,
       provider_reference: "PP-TEST-REFERENCE",
-      replacement_id: replacementId,
-      kind: "ticket_replacement",
-      amount_ugx: 5000,
-      status: "pending",
+      amount_ugx: 103000,
+      provider_transaction_id: null,
+      kind: "ticket_sale",
     };
 
-    const response = await POST(post("/webhooks/flutterwave", {
-      event: "charge.completed",
-      data: { id: "flw-transaction-123", tx_ref: "PP-TEST-REFERENCE", status: "successful" },
-    }));
+    const response = await GET(new Request(
+      "https://pasipay.test/api/v1/webhooks/pesapal?OrderTrackingId=pesapal-track-123&OrderMerchantReference=PP-TEST-REFERENCE",
+    ));
 
     expect(response.status).toBe(200);
-    expect(mocks.adminRpc).toHaveBeenCalledWith("complete_ticket_replacement", expect.objectContaining({
-      p_old_ticket_id: ticketId,
-      p_payment_transaction_id: transactionId,
-    }));
+    expect(mocks.getPesapalStatus).toHaveBeenCalledWith("pesapal-track-123");
+    expect(mocks.adminRpc).toHaveBeenCalledWith("fulfill_paid_order", {
+      p_order_id: orderId,
+      p_provider_transaction_id: "pesapal-track-123",
+      p_provider_reference: "PP-TEST-REFERENCE",
+    });
+    expect((await response.json()).data.status).toBe("succeeded");
   });
 
-  it("returns check-in match status without echoing the attendee security code", async () => {
+  it("routes the registered Pesapal IPN alias to the webhook handler", async () => {
+    mocks.pesapalConfigured = true;
+
+    const response = await GET(new Request("https://pasipay.test/pesapal/ipn"));
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("INVALID_PESAPAL_IPN");
+    expect(mocks.rateLimit).not.toHaveBeenCalled();
+  });
+
+  it("keeps a sandbox order pending when Pesapal reports Pending Payment", async () => {
+    mocks.pesapalConfigured = true;
+    mocks.transaction = {
+      id: transactionId,
+      order_id: orderId,
+      provider_reference: "PP-TEST-REFERENCE",
+      amount_ugx: 103000,
+      provider_transaction_id: "pesapal-track-pending",
+      kind: "ticket_sale",
+      status: "pending",
+    };
+    mocks.getPesapalStatus.mockResolvedValueOnce({
+      status: "500",
+      status_code: 0,
+      error: {
+        code: "payment_details_not_found",
+        message: "Pending Payment",
+      },
+    });
+    mocks.userRpc.mockImplementation(async (name: string) => (
+      name === "get_public_order_status"
+        ? {
+          data: [{
+            order_reference: "PP-TEST-REFERENCE",
+            status: "pending",
+            created_at: "2030-01-01T00:00:00.000Z",
+            paid_at: null,
+          }],
+          error: null,
+        }
+        : { data: null, error: null }
+    ));
+
+    const response = await GET(new Request(
+      "https://pasipay.test/api/v1/public/orders/PP-TEST-REFERENCE",
+    ));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.status).toBe("pending");
+    expect(mocks.rateLimit).toHaveBeenCalledWith(
+      expect.any(Request),
+      "public-order-status",
+      120,
+      900,
+      "PP-TEST-REFERENCE",
+    );
+    expect(mocks.adminRpc).not.toHaveBeenCalledWith("fulfill_paid_order", expect.anything());
+  });
+
+  it("does not reconcile a pending order when Pesapal is not configured", async () => {
+    mocks.userRpc.mockResolvedValueOnce({
+      data: [{
+        order_reference: "PP-ORDER-REFERENCE",
+        status: "pending",
+        total_paid_ugx: 103000,
+        created_at: "2030-01-01T00:00:00.000Z",
+        paid_at: null,
+      }],
+      error: null,
+    });
+    const response = await GET(new Request(
+      "https://pasipay.test/api/v1/public/orders/PP-ORDER-REFERENCE",
+    ));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.status).toBe("pending");
+    expect(mocks.adminRpc).not.toHaveBeenCalledWith("fulfill_paid_order", expect.anything());
+  });
+
+  it("checks a QR ticket without requesting or returning the attendee security code", async () => {
     const response = await POST(post("/usher/check-ins", {
       ticket_code: "PP-TICKET-CODE",
       event_id: eventId,
-      security_code: "123456",
+      method: "qr",
     }));
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(mocks.userRpc).toHaveBeenCalledWith("check_ticket_with_code", {
+    expect(mocks.userRpc).toHaveBeenCalledWith("check_ticket_qr", {
       p_ticket_code: "PP-TICKET-CODE",
       p_event_id: eventId,
-      p_security_code: "123456",
+      p_request_id: "integration-test-request",
     });
-    expect(payload.data.security_code_matches).toBe(true);
+    expect(payload.data.result).toBe("valid");
     expect(JSON.stringify(payload)).not.toContain("123456");
   });
 
-  it("requests only a full, idempotent refund through Flutterwave", async () => {
+  it("submits only a full, confirmed Pesapal refund without marking it complete", async () => {
     mocks.transaction = {
       id: transactionId,
       order_id: orderId,
-      provider_transaction_id: "flw-transaction-123",
+      provider: "pesapal",
+      provider_confirmation_code: "PESAPAL-CONFIRM-123",
       provider_reference: "PP-TEST-REFERENCE",
       kind: "ticket_sale",
       amount_ugx: 103000,
       status: "succeeded",
     };
+    const previousUsername = process.env.PESAPAL_REFUND_USERNAME;
+    process.env.PESAPAL_REFUND_USERNAME = "pesapal-refunds";
+    try {
+      const response = await POST(post(`/chief-admin/payments/${transactionId}/refund`, {
+        amount_ugx: 103000,
+        reason: "Event cancelled by the organizer.",
+      }));
 
-    const response = await POST(post(`/chief-admin/payments/${transactionId}/refund`, {
-      amount_ugx: 103000,
-      reason: "Event cancelled by the organizer.",
-    }));
-
-    expect(response.status).toBe(202);
-    expect(mocks.refundProvider).toHaveBeenCalledWith("flw-transaction-123", 103000);
-    expect((await response.json()).data.status).toBe("submitted");
+      expect(response.status).toBe(202);
+      expect(mocks.refundProvider).toHaveBeenCalledWith({
+        confirmationCode: "PESAPAL-CONFIRM-123",
+        amountUgx: 103000,
+        username: "pesapal-refunds",
+        reason: "Event cancelled by the organizer.",
+      });
+      expect((await response.json()).data.status).toBe("submitted");
+    } finally {
+      if (previousUsername === undefined) delete process.env.PESAPAL_REFUND_USERNAME;
+      else process.env.PESAPAL_REFUND_USERNAME = previousUsername;
+    }
   });
 
-  it("rejects partial refunds before contacting Flutterwave", async () => {
+  it("rejects partial Pesapal refunds before contacting the provider", async () => {
     mocks.transaction = {
       id: transactionId,
       order_id: orderId,
-      provider_transaction_id: "flw-transaction-123",
+      provider: "pesapal",
+      provider_confirmation_code: "PESAPAL-CONFIRM-123",
       provider_reference: "PP-TEST-REFERENCE",
       kind: "ticket_sale",
       amount_ugx: 103000,

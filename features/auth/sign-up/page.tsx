@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { getApiData, getApiErrorMessage } from "@/lib/api/client";
 
+type SignUpRole = "attendee" | "organizer" | "usher";
+
 export default function SignUpPage() {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
+  const [role, setRole] = useState<SignUpRole>("attendee");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -22,9 +25,15 @@ export default function SignUpPage() {
     const email = String(form.get("email") ?? "").trim();
     const password = String(form.get("password") ?? "");
     const confirmation = String(form.get("confirmation") ?? "");
+    const organizerCode = String(form.get("organizerCode") ?? "").trim().toUpperCase();
 
-    if (password.length < 10 || password !== confirmation) {
-      setError("Use at least 10 characters and ensure both passwords match.");
+    if (password.length < 6 || password !== confirmation) {
+      setError("Use at least 6 characters and ensure both passwords match.");
+      setSubmitting(false);
+      return;
+    }
+    if (role === "usher" && !/^ORG-[A-F0-9]{16}$/.test(organizerCode)) {
+      setError("Enter the Organizer ID provided by the Organizer.");
       setSubmitting(false);
       return;
     }
@@ -33,7 +42,14 @@ export default function SignUpPage() {
       const response = await fetch("/api/v1/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullName, email, password }),
+        body: JSON.stringify({
+          fullName,
+          email,
+          password,
+          role,
+          organizerCode: role === "usher" ? organizerCode : undefined,
+          next: new URLSearchParams(window.location.search).get("next"),
+        }),
       });
       const result: unknown = await response.json();
 
@@ -57,7 +73,11 @@ export default function SignUpPage() {
         return;
       }
 
-      router.replace("/organizer");
+      const redirectTo = payload && typeof payload === "object"
+        && "redirectTo" in payload && typeof payload.redirectTo === "string"
+        ? payload.redirectTo
+        : role === "organizer" ? "/organizer" : role === "usher" ? "/usher" : "/my-tickets";
+      router.replace(redirectTo);
       router.refresh();
     } catch {
       setError("Account creation could not be completed. Check your connection and try again.");
@@ -69,14 +89,42 @@ export default function SignUpPage() {
   return (
     <main className="min-h-[calc(100vh-150px)] bg-[#F7F7F5] px-5 py-12">
       <section className="mx-auto max-w-md rounded-xl border border-[#E4E4E1] bg-white p-6 sm:p-8">
-        <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#5A5A5A]">
-          Organizer account
-        </p>
+        <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#5A5A5A]">PasiPay account</p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Create an account</h1>
         <p className="mt-2 text-sm leading-6 text-[#5A5A5A]">
-          New accounts are Organizers. Ticket buyers do not need to sign up.
+          Choose how you will use PasiPay. Usher access is approved by the Organizer you select.
         </p>
         <form className="mt-6 space-y-4" onSubmit={submit}>
+          <label className="block text-sm font-bold">
+            Account type
+            <select
+              name="role"
+              value={role}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === "attendee" || value === "organizer" || value === "usher") setRole(value);
+              }}
+              className="mt-2 w-full rounded-md border border-[#E4E4E1] bg-white px-3 py-2.5 outline-none focus:border-[#E87524] focus:ring-2 focus:ring-[#E87524]/20"
+            >
+              <option value="attendee">Attendee</option>
+              <option value="organizer">Organizer</option>
+              <option value="usher">Usher</option>
+            </select>
+          </label>
+          {role === "usher" && (
+            <label className="block text-sm font-bold">
+              Organizer ID
+              <input
+                name="organizerCode"
+                required
+                maxLength={20}
+                autoComplete="off"
+                placeholder="ORG-1234567890ABCDEF"
+                className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 uppercase outline-none focus:border-[#E87524] focus:ring-2 focus:ring-[#E87524]/20"
+              />
+              <span className="mt-1 block font-normal text-[#5A5A5A]">Ask the Organizer for their ID. They must approve your request and assign you to active events before you can check in.</span>
+            </label>
+          )}
           <label className="block text-sm font-bold">
             Full name
             <input
@@ -103,7 +151,7 @@ export default function SignUpPage() {
               name="password"
               type="password"
               required
-              minLength={10}
+              minLength={6}
               autoComplete="new-password"
               className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 outline-none focus:border-[#E87524] focus:ring-2 focus:ring-[#E87524]/20"
             />
@@ -114,7 +162,7 @@ export default function SignUpPage() {
               name="confirmation"
               type="password"
               required
-              minLength={10}
+              minLength={6}
               autoComplete="new-password"
               className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 outline-none focus:border-[#E87524] focus:ring-2 focus:ring-[#E87524]/20"
             />

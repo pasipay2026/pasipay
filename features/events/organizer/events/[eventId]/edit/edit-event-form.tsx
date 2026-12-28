@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
+import { getMinimumEventDate } from "@/features/events/event-date";
 import { getApiErrorMessage } from "@/lib/api/client";
 
 type TicketType = {
@@ -86,6 +87,11 @@ export default function OrganizerEventDraftEditor({ event }: { event: EventData 
 
     if (!name.trim() || !venue.trim() || !date || !time || tickets.length === 0) {
       setError("Complete the event details and at least one ticket type.");
+      return;
+    }
+
+    if (date !== initialDateTime.date && date < getMinimumEventDate()) {
+      setError("A changed event date must be tomorrow or later.");
       return;
     }
 

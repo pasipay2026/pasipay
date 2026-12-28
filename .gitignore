@@ -1,4 +1,6 @@
 node_modules/
+.wrangler/
+.open-next/
 .next/
 out/
 coverage/

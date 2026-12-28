@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { decryptSensitiveValue, encryptSensitiveValue } from "@/services/kyc/encryption";
 import { sanitizeKycFile } from "@/services/kyc/sanitize";
-import { payoutNameMatchScore } from "@/services/payments/flutterwave";
+import {
+  normalizePayoutBusinessMobile,
+  normalizePayoutDestination,
+  normalizePayoutName,
+  normalizeUgandaMobileNumber,
+} from "@/services/payments/payout-validation";
 
 const originalEncryptionKey = process.env.PAYOUT_ENCRYPTION_KEY;
 
@@ -32,9 +37,28 @@ describe("KYC data protections", () => {
     expect(sanitized.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
   });
 
-  it("scores matched legal-name tokens against the Organizer's full legal name", () => {
-    expect(payoutNameMatchScore("ACME EVENTS UGANDA LIMITED", "Acme Events Ltd")).toBe(100);
-    expect(payoutNameMatchScore("ACME EVENTS", "Acme Events Namusoke")).toBe(67);
-    expect(payoutNameMatchScore("", "Organizer Name")).toBe(0);
+  it("normalizes legal names for manual review comparisons", () => {
+    expect(normalizePayoutName("ACME EVENTS UGANDA LIMITED")).toBe("ACME EVENTS");
+    expect(normalizePayoutName("Acme Events Ltd")).toBe("ACME EVENTS");
+  });
+
+  it("validates payout destinations without provider-specific bank codes", () => {
+    expect(normalizePayoutDestination({
+      country: "UG",
+      destinationType: "mtn_momo",
+      accountBank: "MTN",
+      accountNumber: "+256 771 234 567",
+    })).toEqual({ accountBank: "MTN", accountNumber: "256771234567" });
+    expect(() => normalizePayoutDestination({
+      country: "UG",
+      destinationType: "mtn_momo",
+      accountBank: "AIRTEL",
+      accountNumber: "0771234567",
+    })).toThrow(RangeError);
+  });
+
+  it("normalizes Uganda and Nigeria payout contact numbers", () => {
+    expect(normalizeUgandaMobileNumber("0771234567")).toBe("256771234567");
+    expect(normalizePayoutBusinessMobile("NG", "+234 801 234 5678")).toBe("2348012345678");
   });
 });
