@@ -13,6 +13,7 @@ function createServiceWorker(fetchImplementation: typeof fetch) {
   const offlineResponse = new Response("offline shell");
   const cachedEntries: RequestInfo[] = [];
   let installAssets: string[] = [];
+  let skipWaitingCalls = 0;
   const caches = {
     match: async (request: RequestInfo | URL) => (
       String(request).endsWith("/offline.html") ? offlineResponse : undefined
@@ -38,13 +39,17 @@ function createServiceWorker(fetchImplementation: typeof fetch) {
       addEventListener: (type: string, callback: (event: Record<string, unknown>) => void) => {
         handlers[type] = callback;
       },
-      skipWaiting: async () => {},
+      skipWaiting: async () => { skipWaitingCalls += 1; },
     },
   });
 
   return {
     cachedEntries,
     get installAssets() { return installAssets; },
+    get skipWaitingCalls() { return skipWaitingCalls; },
+    message(data: unknown) {
+      handlers.message({ data });
+    },
     fetch(request: Partial<Request> & { url: string }) {
       let response: Promise<Response> | undefined;
       handlers.fetch({
@@ -93,6 +98,12 @@ describe("PasiPay service worker", () => {
       "/pasipay-logo.svg",
       "/pasipay-icon-192.png",
       "/pasipay-icon-512.png",
+      "/pasipay-icon-maskable-192.png",
+      "/pasipay-icon-maskable-512.png",
     ]);
+    expect(worker.skipWaitingCalls).toBe(0);
+
+    worker.message({ type: "SKIP_WAITING" });
+    expect(worker.skipWaitingCalls).toBe(1);
   });
 });

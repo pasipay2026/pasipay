@@ -1,5 +1,6 @@
 (() => {
   const storagePrefix = "pasipay:offline:v1:";
+  const publicStoragePrefix = "pasipay:offline:public:v1:";
   let activeUserId = null;
   try {
     activeUserId = localStorage.getItem(`${storagePrefix}active-user`);
@@ -97,6 +98,109 @@
     return Number.isNaN(date.getTime()) ? "Date not available" : date.toLocaleString("en-UG", { timeZone: "Africa/Kampala" });
   }
 
+  function addEventCard(parent, event) {
+    if (!event || typeof event.id !== "string" || typeof event.name !== "string") return false;
+    const card = element("article", undefined, "offline-event-card");
+    card.append(element("h2", event.name));
+    if (event.category) card.append(element("p", event.category, "offline-event-category"));
+    card.append(element("p", formatDate(event.starts_at)));
+    card.append(element("p", event.venue || "Venue not available"));
+    if (event.description) card.append(element("p", event.description));
+
+    const details = readSnapshot(`${publicStoragePrefix}event:${encodeURIComponent(event.id)}`);
+    if (details) {
+      const link = element("a", "Open saved event details");
+      link.href = `/events/${encodeURIComponent(event.id)}`;
+      card.append(link);
+    } else {
+      card.append(element("p", "Open this event online once to save its details for later."));
+    }
+    parent.append(card);
+    return true;
+  }
+
+  function savedHome() {
+    const home = readSnapshot(`${publicStoragePrefix}home`);
+    const eventsSnapshot = readSnapshot(`${publicStoragePrefix}events:1`);
+    const events = Array.isArray(eventsSnapshot?.value) ? eventsSnapshot.value : [];
+    if (!home && !eventsSnapshot) return false;
+
+    title.textContent = "PasiPay home";
+    content.append(element("p", "You can still explore the public event information saved on this device."));
+    addSavedTime(content, home?.savedAt || eventsSnapshot.savedAt);
+    addNotice(content, "Event details may have changed. Booking and payments need an internet connection.");
+
+    const featuredEvent = home?.value?.featuredEvent;
+    if (featuredEvent) {
+      content.append(element("h2", "Event spotlight"));
+      addEventCard(content, featuredEvent);
+    }
+
+    const otherEvents = events.filter((event) => event?.id !== featuredEvent?.id);
+    if (otherEvents.length > 0) {
+      content.append(element("h2", "More saved events"));
+      const list = element("div", undefined, "offline-event-list");
+      otherEvents.forEach((event) => addEventCard(list, event));
+      content.append(list);
+    }
+    if (!featuredEvent && events.length === 0) {
+      content.append(element("p", "Browse events while online to save them for your next offline visit."));
+    }
+    return true;
+  }
+
+  function savedEvents() {
+    const requestedPage = Number(new URLSearchParams(window.location.search).get("page") || 1);
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const snapshot = readSnapshot(`${publicStoragePrefix}events:${page}`)
+      || (page !== 1 ? readSnapshot(`${publicStoragePrefix}events:1`) : null);
+    if (!snapshot || !Array.isArray(snapshot.value)) return false;
+
+    title.textContent = "Saved events";
+    addSavedTime(content, snapshot.savedAt);
+    addNotice(content, "These public event details are a saved copy. Booking and payments need an internet connection.");
+    if (snapshot.value.length === 0) {
+      content.append(element("p", "There were no events on the last saved event list."));
+      return true;
+    }
+    const list = element("div", undefined, "offline-event-list");
+    snapshot.value.forEach((event) => addEventCard(list, event));
+    content.append(list);
+    return true;
+  }
+
+  function savedEventDetails(eventId) {
+    const snapshot = readSnapshot(`${publicStoragePrefix}event:${encodeURIComponent(eventId)}`);
+    const event = snapshot?.value?.event;
+    if (!event || typeof event !== "object" || event.id !== eventId) return false;
+
+    title.textContent = event.name || "Saved event details";
+    addSavedTime(content, snapshot.savedAt);
+    addNotice(content, "This is a saved public event page. Tickets, availability, and event details may have changed.");
+    const section = element("section", undefined, "offline-record");
+    if (event.category) section.append(element("p", event.category, "offline-event-category"));
+    section.append(element("p", formatDate(event.starts_at)));
+    section.append(element("p", event.venue || "Venue not available"));
+    if (event.seller_legal_name) section.append(element("p", `Sold by ${event.seller_legal_name}`));
+    if (event.description) {
+      section.append(element("h2", "About this event"));
+      section.append(element("p", event.description));
+    }
+    if (Array.isArray(event.ticket_types) && event.ticket_types.length > 0) {
+      section.append(element("h2", "Ticket types (saved prices)"));
+      event.ticket_types.forEach((ticket) => {
+        if (!ticket || typeof ticket.name !== "string" || !Number.isFinite(ticket.price_ugx)) return;
+        section.append(element("p", `${ticket.name} · UGX ${Number(ticket.price_ugx).toLocaleString("en-UG")}`));
+      });
+    }
+    addNotice(section, "Ticket booking and payment are unavailable offline.");
+    content.append(section);
+    const link = element("a", "Back to saved events");
+    link.href = "/events";
+    content.append(link);
+    return true;
+  }
+
   function savedOrder(userId, reference) {
     const ticketsSnapshot = readSnapshot(`${storagePrefix}user:${encodeURIComponent(userId)}:tickets`);
     const orders = ticketsSnapshot?.value?.orders;
@@ -146,21 +250,26 @@
 
   function showUnavailable() {
     title.textContent = "You're offline";
-    content.append(element("p", "Reconnect to refresh your PasiPay information. A saved copy will appear here if this page was opened online on this device."));
-  }
-
-  if (!activeUserId) {
-    showUnavailable();
-    return;
+    content.append(element("p", "Reconnect to refresh PasiPay. A saved copy will appear here if you opened this page online on this device."));
   }
 
   const path = window.location.pathname;
   let shown = false;
-  if (path === "/profile" || path === "/profile/") {
+  if (path === "/" || path === "") {
+    shown = savedHome();
+  } else if (path === "/events" || path === "/events/") {
+    shown = savedEvents();
+  } else if (path.startsWith("/events/")) {
+    try {
+      shown = savedEventDetails(decodeURIComponent(path.slice("/events/".length)));
+    } catch (error) {
+      console.error("PasiPay could not identify the saved event.", error);
+    }
+  } else if (activeUserId && (path === "/profile" || path === "/profile/")) {
     shown = savedProfile(activeUserId);
-  } else if (path === "/my-tickets" || path === "/my-tickets/") {
+  } else if (activeUserId && (path === "/my-tickets" || path === "/my-tickets/")) {
     shown = savedTickets(activeUserId);
-  } else if (path.startsWith("/order/")) {
+  } else if (activeUserId && path.startsWith("/order/")) {
     try {
       shown = savedOrder(activeUserId, decodeURIComponent(path.slice("/order/".length)));
     } catch (error) {

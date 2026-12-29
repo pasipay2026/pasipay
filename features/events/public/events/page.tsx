@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { CalendarDays, ShieldCheck, TicketCheck } from "lucide-react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import OfflinePublicCache from "@/components/pwa/offline-public-cache";
 import PaginationControls from "@/components/ui/pagination-controls";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import PublicEventsList from "./public-events-list";
@@ -33,6 +34,9 @@ async function PublicEventsContent({
 
   return (
     <main className="page-shell">
+      <OfflinePublicCache
+        snapshot={{ type: "events", page, value: data ?? [] }}
+      />
       <section className="public-layout">
         <header className="public-events-hero">
           <div className="public-events-hero-copy">

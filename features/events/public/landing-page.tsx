@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, QrCode, TicketCheck, Users } from "lucide-react";
+import OfflinePublicCache from "@/components/pwa/offline-public-cache";
 import { createClient } from "@/lib/supabase/server";
 import {
   getAvailablePublicTicketTypes,
@@ -71,6 +72,21 @@ export default async function PublicLandingPage() {
 
   return (
     <main className="page-shell landing-shell">
+      <OfflinePublicCache
+        snapshot={{
+          type: "home",
+          value: {
+            featuredEvent: featuredEvent
+              ? {
+                  id: featuredEvent.id,
+                  name: featuredEvent.name,
+                  venue: featuredEvent.venue,
+                  starts_at: featuredEvent.starts_at,
+                }
+              : null,
+          },
+        }}
+      />
       <section className="landing-layout">
         <div
           className="landing-hero"

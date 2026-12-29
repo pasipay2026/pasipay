@@ -1,4 +1,4 @@
-const CACHE_NAME = "pasipay-static-v3";
+const CACHE_NAME = "pasipay-static-v4";
 const OFFLINE_PAGE = "/offline.html";
 const OFFLINE_SCRIPT = "/offline.js";
 
@@ -11,9 +11,15 @@ self.addEventListener("install", (event) => {
         "/pasipay-logo.svg",
         "/pasipay-icon-192.png",
         "/pasipay-icon-512.png",
+        "/pasipay-icon-maskable-192.png",
+        "/pasipay-icon-maskable-512.png",
       ]),
-    ).then(() => self.skipWaiting()),
+    ),
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {

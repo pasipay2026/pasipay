@@ -10280,6 +10280,13 @@ dd { margin: 0; font-weight: 750; }
   letter-spacing: -0.4px;
 }
 
+.pwa-prompt-logo {
+  display: block;
+  width: 144px;
+  height: auto;
+  margin-bottom: 16px;
+}
+
 .pwa-update-dialog > p:not(.eyebrow) {
   margin: 0;
   color: #5a5a5a;

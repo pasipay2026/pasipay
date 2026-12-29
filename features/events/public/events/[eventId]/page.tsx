@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import OfflinePublicCache from "@/components/pwa/offline-public-cache";
 import EventShareQr from "@/features/events/event-share-qr";
 import PublicEventTicketSelector from "@/features/events/public/events/public-event-ticket-selector";
 import type { Json } from "@/types/supabase";
@@ -112,6 +113,27 @@ export default async function PublicEventDetailsPage({
 
   return (
     <main className="page-shell">
+      <OfflinePublicCache
+        snapshot={{
+          type: "event",
+          eventId: event.id,
+          value: {
+            event: {
+              id: event.id,
+              name: event.name,
+              description: event.description,
+              venue: event.venue,
+              starts_at: event.starts_at,
+              category: event.category,
+              seller_legal_name: event.seller_legal_name,
+              ticket_types: availableTicketTypes.map(({ name, price_ugx }) => ({
+                name,
+                price_ugx,
+              })),
+            },
+          },
+        }}
+      />
       <section className="public-layout details-layout event-detail-layout">
         <Link className="back-link event-detail-back-link" href="/events" aria-label="Back to all events" title="Back to all events">
           <ArrowLeft aria-hidden="true" />

@@ -1,12 +1,18 @@
 "use client";
 
 const STORAGE_PREFIX = "pasipay:offline:v1:";
+const PUBLIC_STORAGE_PREFIX = "pasipay:offline:public:v1:";
 const ACTIVE_USER_KEY = `${STORAGE_PREFIX}active-user`;
 
 type Snapshot<T> = {
   savedAt: string;
   value: T;
 };
+
+export type OfflinePublicSnapshot =
+  | { type: "home"; value: unknown }
+  | { type: "events"; page: number; value: unknown }
+  | { type: "event"; eventId: string; value: unknown };
 
 type TicketOrder = {
   order_reference: string;
@@ -18,6 +24,16 @@ type TicketListSnapshot = {
 
 function userSnapshotKey(userId: string, type: "profile" | "tickets") {
   return `${STORAGE_PREFIX}user:${encodeURIComponent(userId)}:${type}`;
+}
+
+function publicSnapshotKey(snapshot: OfflinePublicSnapshot) {
+  if (snapshot.type === "events") {
+    return `${PUBLIC_STORAGE_PREFIX}events:${snapshot.page}`;
+  }
+  if (snapshot.type === "event") {
+    return `${PUBLIC_STORAGE_PREFIX}event:${encodeURIComponent(snapshot.eventId)}`;
+  }
+  return `${PUBLIC_STORAGE_PREFIX}home`;
 }
 
 function readSnapshot<T>(key: string): Snapshot<T> | null {
@@ -38,6 +54,19 @@ function readSnapshot<T>(key: string): Snapshot<T> | null {
   } catch (error) {
     console.error("PasiPay could not read saved offline data.", error);
     return null;
+  }
+}
+
+export function saveOfflinePublicSnapshot(snapshot: OfflinePublicSnapshot): boolean {
+  try {
+    localStorage.setItem(
+      publicSnapshotKey(snapshot),
+      JSON.stringify({ savedAt: new Date().toISOString(), value: snapshot.value }),
+    );
+    return true;
+  } catch (error) {
+    console.error("PasiPay could not save public information for offline viewing.", error);
+    return false;
   }
 }
 

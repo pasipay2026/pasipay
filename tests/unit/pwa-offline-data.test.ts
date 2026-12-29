@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearOfflineAccountData,
   saveOfflineOrderSnapshot,
+  saveOfflinePublicSnapshot,
   saveOfflineSnapshot,
 } from "../../lib/pwa/offline-data";
 
@@ -73,8 +74,20 @@ describe("PWA offline account data", () => {
 
   it("clears saved account and ticket data on sign-out", () => {
     saveOfflineSnapshot("user-1", "profile", { name: "Amina" });
+    saveOfflinePublicSnapshot({ type: "events", page: 1, value: [{ id: "event-1" }] });
     clearOfflineAccountData();
 
-    expect(storage.length).toBe(0);
+    expect(storage.getItem("pasipay:offline:v1:user:user-1:profile")).toBeNull();
+    expect(storage.getItem("pasipay:offline:public:v1:events:1")).toContain("event-1");
+  });
+
+  it("keeps public home, event-list, and event-detail snapshots separate from account data", () => {
+    expect(saveOfflinePublicSnapshot({ type: "home", value: { featuredEvent: "event-1" } })).toBe(true);
+    expect(saveOfflinePublicSnapshot({ type: "events", page: 2, value: [{ id: "event-2" }] })).toBe(true);
+    expect(saveOfflinePublicSnapshot({ type: "event", eventId: "event/3", value: { name: "Event 3" } })).toBe(true);
+
+    expect(storage.getItem("pasipay:offline:public:v1:home")).toContain("event-1");
+    expect(storage.getItem("pasipay:offline:public:v1:events:2")).toContain("event-2");
+    expect(storage.getItem("pasipay:offline:public:v1:event:event%2F3")).toContain("Event 3");
   });
 });

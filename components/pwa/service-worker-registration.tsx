@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import {
   getNextPwaPrompt,
   getNextPwaPromptTime,
@@ -29,6 +30,7 @@ export default function ServiceWorkerRegistration() {
   const [snoozes, setSnoozes] = useState<PwaPromptSnoozes>({ install: 0, update: 0 });
   const [snoozesLoaded, setSnoozesLoaded] = useState(false);
   const updateDialogRef = useRef<HTMLDialogElement>(null);
+  const shouldReloadForUpdateRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -73,30 +75,51 @@ export default function ServiceWorkerRegistration() {
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     const isStandalone = window.matchMedia("(display-mode: standalone)").matches
       || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    let registration: ServiceWorkerRegistration | null = null;
+    let installingWorker: ServiceWorker | null = null;
+    let updateCheckTimer: number | null = null;
+    let disposed = false;
+    function checkForUpdates() {
+      if (disposed || !registration || !navigator.onLine) return;
+      void registration.update()
+        .then(() => {
+          if (registration?.waiting) setUpdateAvailable(true);
+        })
+        .catch((error: unknown) => {
+          console.error("PasiPay could not check for an update.", error);
+        });
+    }
+    const handleOnline = () => {
+      updateNetworkStatus();
+      checkForUpdates();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") checkForUpdates();
+    };
 
     updateNetworkStatus();
     setIosInstall(isIos && !isStandalone);
-    window.addEventListener("online", updateNetworkStatus);
+    window.addEventListener("online", handleOnline);
     window.addEventListener("offline", updateNetworkStatus);
     window.addEventListener("beforeinstallprompt", handleInstallPrompt);
     window.addEventListener("appinstalled", handleInstalled);
     document.addEventListener("click", handleOfflineNavigation, true);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     if (!("serviceWorker" in navigator)) {
       return () => {
-        window.removeEventListener("online", updateNetworkStatus);
+        disposed = true;
+        window.removeEventListener("online", handleOnline);
         window.removeEventListener("offline", updateNetworkStatus);
         window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
         window.removeEventListener("appinstalled", handleInstalled);
         document.removeEventListener("click", handleOfflineNavigation, true);
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
       };
     }
 
-    let registration: ServiceWorkerRegistration | null = null;
-    let installingWorker: ServiceWorker | null = null;
-    let shouldReloadForUpdate = false;
     const handleControllerChange = () => {
-      if (shouldReloadForUpdate) window.location.reload();
+      if (shouldReloadForUpdateRef.current) window.location.reload();
     };
     const handleInstallingStateChange = () => {
       if (installingWorker?.state === "installed" && navigator.serviceWorker.controller) {
@@ -111,23 +134,28 @@ export default function ServiceWorkerRegistration() {
     navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange);
     navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
       .then((nextRegistration) => {
+        if (disposed) return;
         registration = nextRegistration;
         registration.addEventListener("updatefound", handleUpdateFound);
         if (registration.waiting) setUpdateAvailable(true);
+        checkForUpdates();
+        updateCheckTimer = window.setInterval(checkForUpdates, 60 * 60 * 1000);
       })
       .catch((error: unknown) => {
         console.error("PasiPay offline support could not be enabled.", error);
       });
 
     return () => {
-      window.removeEventListener("online", updateNetworkStatus);
+      window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", updateNetworkStatus);
       window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
       window.removeEventListener("appinstalled", handleInstalled);
       document.removeEventListener("click", handleOfflineNavigation, true);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
       registration?.removeEventListener("updatefound", handleUpdateFound);
       installingWorker?.removeEventListener("statechange", handleInstallingStateChange);
+      if (updateCheckTimer !== null) window.clearInterval(updateCheckTimer);
     };
   }, []);
 
@@ -204,6 +232,7 @@ export default function ServiceWorkerRegistration() {
         setUpdateAvailable(false);
         return;
       }
+      shouldReloadForUpdateRef.current = true;
       registration.waiting.postMessage({ type: "SKIP_WAITING" });
     } catch (error) {
       console.error("PasiPay could not apply the available update.", error);
@@ -217,7 +246,7 @@ export default function ServiceWorkerRegistration() {
       {offline && (
         <aside className="pwa-status" aria-live="polite">
           <p>
-            You're offline. Previously saved profile and ticket information is available on this device; payments and account changes need internet.
+            You're offline. Saved events, profile, and ticket information is available on this device; payments and account changes need internet.
           </p>
         </aside>
       )}
@@ -234,6 +263,7 @@ export default function ServiceWorkerRegistration() {
       >
         {activePrompt === "update" && (
           <>
+            <Image className="pwa-prompt-logo" src="/pasipay-logo.svg" alt="PasiPay" width={184} height={48} />
             <p className="eyebrow">PasiPay update</p>
             <h2 id="pwa-update-title">A new version is ready</h2>
             <p id="pwa-update-description">
@@ -251,6 +281,7 @@ export default function ServiceWorkerRegistration() {
         )}
         {activePrompt === "install" && (
           <>
+            <Image className="pwa-prompt-logo" src="/pasipay-logo.svg" alt="PasiPay" width={184} height={48} />
             <p className="eyebrow">PasiPay app</p>
             <h2 id="pwa-update-title">Install PasiPay</h2>
             <p id="pwa-update-description">
