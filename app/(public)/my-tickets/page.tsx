@@ -4,6 +4,7 @@ import { CalendarDays, MapPin, TicketCheck } from "lucide-react";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getEventStatusInfo } from "@/features/events/event-status";
+import OfflineAccountCache from "@/components/pwa/offline-account-cache";
 
 function formatEventDate(value: string) {
   return new Intl.DateTimeFormat("en-UG", {
@@ -33,10 +34,31 @@ export default async function MyTicketsPage() {
   const notificationByEvent = new Map(
     (notificationsResult.data ?? []).map((notification) => [notification.event_id, notification]),
   );
+  const roleLabel = user.role
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (character) => character.toUpperCase());
 
   return (
     <main className="page-shell">
       <section className="public-layout my-tickets-layout">
+        {!error && (
+          <OfflineAccountCache
+            userId={user.id}
+            type="tickets"
+            value={{ orders: orders ?? [], notifications: notificationsResult.data ?? [] }}
+          />
+        )}
+        <OfflineAccountCache
+          userId={user.id}
+          type="profile"
+          value={{
+            name: user.name,
+            email: user.email,
+            phone: user.phone,
+            roleLabel,
+            ticketCount: orders?.reduce((total, order) => total + order.ticket_count, 0) ?? null,
+          }}
+        />
         <div className="public-heading">
           <p className="eyebrow">Your account</p>
           <h1>My Tickets</h1>

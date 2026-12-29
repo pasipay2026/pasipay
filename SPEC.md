@@ -11,14 +11,13 @@ PasiPay must remain separate from SomaBridge, retail, fuel, and other products.
 - Next.js App Router, TypeScript, and Tailwind CSS.
 - Supabase PostgreSQL, Auth, and Row Level Security.
 - Cloudflare Workers through OpenNext.
-- Pesapal for attendee checkout, with sandbox and live API modes selected through server-side configuration. Production requires live credentials and a production IPN.
+- Pesapal's live API only for attendee checkout. Live credentials and the registered production IPN are required; development and staging use mocked payments only.
 - A mobile-responsive, installable PWA for event browsing, checkout, and saved QR tickets.
 - QR ticket check-in restricted to an active Usher assigned to the selected event.
 - Manual Organizer payouts after the event and Pesapal settlement; a different active Chief Admin must confirm a payout request.
 - 7% PasiPay commission on ticket face value.
-- EFRIS invoices cover PasiPay's commission only.
 
-Historical database migrations, payment records, and provider records must be retained for auditability. Removed legacy provider callback paths are blocked; do not restore provider integrations through old tables or RPCs.
+Historical migration files, payment records, and legacy-provider records must be retained for auditability. Removed legacy provider callback paths are blocked; do not restore provider integrations through old tables or RPCs.
 
 ## Event and ticket workflows
 
@@ -48,6 +47,6 @@ An Organizer payout is eligible only after the event has ended, Pesapal settleme
 
 ## Deployment and release
 
-Cloudflare Workers/OpenNext is the hosting target. Supabase remains the database and authentication platform. Keep production payments disabled until Pesapal live onboarding, production secrets, callback registration, migration validation, compliance review, and explicit launch approval are complete.
+Cloudflare Workers/OpenNext is the hosting target. Supabase remains the database and authentication platform. Live checkout remains unavailable until Pesapal live credentials and the registered production IPN are configured; verify database migrations and compliance before processing real payments.
 
 See [the API guide](docs/api-v1.md), [the flow guide](docs/flow.md), and [local Supabase setup](docs/supabase-local-development.md) for implementation and operational details.

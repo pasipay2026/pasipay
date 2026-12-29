@@ -3,9 +3,12 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
+  calculatePesapalBuyerProcessingFeeUgx,
   calculateCheckoutFees,
+  PESAPAL_PROCESSING_FEE_PERCENT,
   type FeeBearer,
 } from "@/services/payments/fee-policy";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 export type CheckoutTicket = {
   id: string;
@@ -102,12 +105,16 @@ export default function CheckoutForm({
   const [timeLeft, setTimeLeft] = useState(0);
   const [statusError, setStatusError] = useState(false);
   const idempotencyKey = useRef<string | null>(null);
+  useToastOnMessage(error, "error");
 
   const subtotal = useMemo(
     () => tickets.reduce((sum, ticket) => sum + ticket.price_ugx * (quantities[ticket.id] ?? 0), 0),
     [quantities, tickets],
   );
-  const feeBreakdown = calculateCheckoutFees(subtotal, 0, feeBearer);
+  const processingFeeUgx = feeBearer === "buyer"
+    ? calculatePesapalBuyerProcessingFeeUgx(subtotal)
+    : 0;
+  const feeBreakdown = calculateCheckoutFees(subtotal, processingFeeUgx, feeBearer);
   const selectedTickets = tickets.filter((ticket) => (quantities[ticket.id] ?? 0) > 0);
   const selectedTicketCount = selectedTickets.reduce(
     (total, ticket) => total + (quantities[ticket.id] ?? 0),
@@ -317,7 +324,7 @@ export default function CheckoutForm({
           </p>
         )}
         {statusError && <p className="mt-3 text-sm text-[#5A5A5A]" role="status">Order status could not be refreshed. We will keep trying while the reservation is active.</p>}
-        {error && <p className="mt-3 text-sm text-[#B42318]" role="alert">{error}</p>}
+
         <p className="mt-4 text-sm">Amount due: <strong>{formatUGX(reservation.total_paid_ugx)}</strong></p>
         <Link className="mt-5 inline-flex rounded-md bg-[#E87524] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#C95712]" href={`/order/${encodeURIComponent(reservation.order_reference)}`}>
           View order status
@@ -344,7 +351,8 @@ export default function CheckoutForm({
                   type="number"
                   min={0}
                   max={20}
-                  value={quantities[ticket.id] ?? 0}
+                  value={quantities[ticket.id] || ""}
+                  placeholder="0"
                   onChange={(change) => {
                     const quantity = Number(change.target.value);
                     setQuantities((current) => ({
@@ -418,18 +426,21 @@ export default function CheckoutForm({
         <div className="checkout-summary-row"><span>Ticket subtotal</span><strong>{formatUGX(subtotal)}</strong></div>
         <div className="checkout-summary-row"><span>PasiPay platform commission (7%)</span><span>{formatUGX(feeBreakdown.platformCommissionUgx)}</span></div>
         <div className="checkout-summary-row checkout-summary-fee">
-          <span>Pesapal processing fee{feeBearer === "organizer" ? " - organizer-borne" : ""}</span>
-          <span>Confirmed during settlement reconciliation</span>
+          <span>
+            {feeBearer === "buyer"
+              ? `Pesapal processing fee (${PESAPAL_PROCESSING_FEE_PERCENT}% of total charged)`
+              : "Pesapal processing fee - organizer-borne"}
+          </span>
+          <span>{feeBearer === "buyer" ? formatUGX(processingFeeUgx) : "Confirmed during settlement reconciliation"}</span>
         </div>
         <div className="checkout-summary-total">
           <span>Total due</span><span>{formatUGX(feeBreakdown.buyerTotalUgx)}</span>
         </div>
         <p className="checkout-fee-notice">
           {feeBearer === "buyer"
-            ? "Checkout is unavailable until the contracted Pesapal fee schedule is configured."
-            : "The Organizer bears Pesapal fees; the exact amount is recorded from the merchant settlement statement before payout."}
+            ? `The ${PESAPAL_PROCESSING_FEE_PERCENT}% Pesapal fee is calculated on the total amount charged and added to checkout.`
+            : "The Organizer bears Pesapal fees; the actual amount is taken from the merchant settlement statement and deducted before payout."}
         </p>
-        {error && <p className="checkout-form-error" role="alert">{error}</p>}
         <button
           className="checkout-submit-button"
           type="submit"

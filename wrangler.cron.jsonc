@@ -3,6 +3,9 @@
   "name": "pasipay-cron",
   "main": "workers/cron.ts",
   "compatibility_date": "2026-12-23",
+  "vars": {
+    "PASIPAY_ORIGIN": "https://pasipay.mastad14320.workers.dev"
+  },
   "triggers": {
     "crons": ["*/5 * * * *"]
   },

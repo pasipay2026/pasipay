@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 type RequestStatus = "none" | "requested" | "awaiting_second_confirmation" | "approved" | "paid";
 
@@ -37,6 +38,7 @@ export function WithdrawalRequestButton({
   const [status, setStatus] = useState(requestStatus);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastOnMessage(error, "error");
 
   async function requestWithdrawal() {
     setBusy(true);
@@ -89,7 +91,6 @@ export function WithdrawalRequestButton({
           <p className="mt-2 text-xs leading-5 text-[#5A5A5A]">{requestStatusDetails[status].detail}</p>
         </div>
       )}
-      {error && <p role="alert" className="mt-2 max-w-sm rounded-md border border-[#F0C4C0] bg-[#FFF1F0] px-3 py-2 text-sm text-[#B42318]">{error}</p>}
     </div>
   );
 }

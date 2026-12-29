@@ -12,7 +12,7 @@ Use white `#FFFFFF` backgrounds, very light warm gray `#F7F7F5` cards/sections, 
 - **Backend / API (`/api/v1` Route Handlers):** Enforces role permissions, inventory reservations, Pesapal verification, atomic QR check-ins, KYC gating, and audited manual payouts.
 - **Database (Supabase PostgreSQL + Auth + RLS):** Stores profiles, encrypted organizer payout destinations, events, ticket tiers, orders, payment transactions, high-entropy tickets, one-time check-ins, and the financial ledger. Historical provider records are retained for auditability.
 - **External APIs:**
-  - **Pesapal:** Collects attendee payments into PasiPay's merchant account; the adapter selects the sandbox or live API from the server-only environment setting.
+  - **Pesapal:** Collects attendee payments into PasiPay's merchant account through its live API in every environment.
 - **Hosting:** Cloudflare Workers via OpenNext. Supabase remains the database/auth provider.
 
 ## Pages by Role

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 type PayoutMethod = "bank" | "paypal" | "mobile_money";
 type MobileMoneyProvider = "mtn_momo" | "airtel_momo";
@@ -11,6 +12,7 @@ export function PayoutDestinationForm() {
   const [provider, setProvider] = useState<MobileMoneyProvider>("mtn_momo");
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
+  useToastOnMessage(message, status === "error" ? "error" : "success");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -174,11 +176,6 @@ export function PayoutDestinationForm() {
       >
         {status === "submitting" ? "Submitting securely…" : status === "success" ? "Submitted" : "Submit payout details"}
       </button>
-      {message && (
-        <p role={status === "error" ? "alert" : "status"} className="text-sm leading-6 text-[#5A5A5A]">
-          {message}
-        </p>
-      )}
     </form>
   );
 }

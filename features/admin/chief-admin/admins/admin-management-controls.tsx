@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { UserRound, Users } from "lucide-react";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 type AdminAccount = {
   id: string;
@@ -32,6 +33,7 @@ function AdminAccountRow({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastOnMessage(error, "error");
 
   async function removeFromAdmin() {
     const restoreRole = account.admin_previous_role ?? "attendee";
@@ -93,7 +95,6 @@ function AdminAccountRow({
           {busy ? "Removing…" : "Remove from Admin"}
         </button>
       )}
-      {error && <p role="alert" className="admin-account-feedback is-error">{error}</p>}
     </article>
   );
 }
@@ -101,16 +102,19 @@ function AdminAccountRow({
 export function AdminManagementControls({ accounts }: { accounts: AdminAccount[] }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"admin" | "chief_admin">("admin");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  useToastOnMessage(error, "error");
+  useToastOnMessage(message);
 
   function handleAccountRemoved(restoredRole: string) {
     setError("");
     setMessage(`Admin access removed. The account's role was restored to ${restoredRole}; its status was unchanged.`);
   }
 
-  async function promoteExistingAccount(event: FormEvent<HTMLFormElement>) {
+  async function assignAdministrativeRole(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
@@ -119,19 +123,19 @@ export function AdminManagementControls({ accounts }: { accounts: AdminAccount[]
       const response = await fetch("/api/v1/chief-admin/admins", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, role }),
       });
       const result = await response.json();
       if (!response.ok) {
-        setError(result.error?.message ?? "The registered account could not be promoted.");
+        setError(result.error?.message ?? "The account role could not be changed.");
         return;
       }
 
       setEmail("");
-      setMessage("Registered account promoted to Admin. The account's existing status was not changed.");
+      setMessage(`Account role set to ${role === "chief_admin" ? "Chief Admin" : "Admin"}. The account's status was not changed.`);
       router.refresh();
     } catch {
-      setError("The Admin account service could not be reached.");
+      setError("The account role service could not be reached.");
     } finally {
       setBusy(false);
     }
@@ -142,12 +146,12 @@ export function AdminManagementControls({ accounts }: { accounts: AdminAccount[]
       <section className="admin-account-promote">
         <div className="admin-account-section-heading">
           <span><UserRound aria-hidden="true" /></span>
-          <div><p>Registered users only</p><h2>Promote to Admin</h2></div>
+          <div><p>Registered users only</p><h2>Assign or change role</h2></div>
         </div>
         <p className="admin-account-promote-copy">
-          Enter the email address already registered with PasiPay. Only the account role changes; its current access status and sign-in details stay the same.
+          Enter a registered email and choose Admin or Chief Admin. This also changes the role of an existing administrative account; its status and sign-in details stay the same. Keep at least two active Chief Admins for two-person payout approval.
         </p>
-        <form onSubmit={promoteExistingAccount} className="admin-account-promote-form">
+        <form onSubmit={assignAdministrativeRole} className="admin-account-promote-form">
           <label>
             Registered email address
             <input
@@ -161,16 +165,29 @@ export function AdminManagementControls({ accounts }: { accounts: AdminAccount[]
               disabled={busy}
             />
           </label>
+          <label>
+            Administrative role
+            <select
+              value={role}
+              onChange={(event) => {
+                if (event.target.value === "admin" || event.target.value === "chief_admin") {
+                  setRole(event.target.value);
+                }
+              }}
+              disabled={busy}
+            >
+              <option value="admin">Admin</option>
+              <option value="chief_admin">Chief Admin</option>
+            </select>
+          </label>
           <button
             type="submit"
             disabled={busy || !email.trim()}
             className="admin-account-promote-submit"
           >
-            {busy ? "Promoting account…" : "Promote to Admin"}
+            {busy ? "Updating role…" : `Set ${role === "chief_admin" ? "Chief Admin" : "Admin"} role`}
           </button>
         </form>
-        {error && <p role="alert" className="admin-account-feedback is-error">{error}</p>}
-        {message && <p role="status" className="admin-account-feedback is-success">{message}</p>}
       </section>
 
       <section aria-labelledby="admin-accounts-heading" className="admin-account-list-section">
@@ -185,7 +202,7 @@ export function AdminManagementControls({ accounts }: { accounts: AdminAccount[]
         {accounts.length === 0 ? (
           <div className="admin-account-empty">
             <p>No Admin accounts yet.</p>
-            <span>Promote a registered PasiPay account using its email address above.</span>
+            <span>Assign a registered PasiPay account using its email address above.</span>
           </div>
         ) : accounts.map((account) => (
           <div key={account.id} className="admin-account-list-item">

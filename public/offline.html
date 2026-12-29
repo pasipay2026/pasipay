@@ -15,15 +15,31 @@
       p { color: #5a5a5a; line-height: 1.65; }
       strong { color: #171717; }
       a { display: inline-flex; min-height: 48px; align-items: center; margin-top: 8px; padding: 0 18px; border-radius: 10px; background: #e87524; color: white; font-weight: 800; text-decoration: none; }
+      nav { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+      nav a { background: #f2f2ef; color: #171717; }
+      .offline-note { padding: 12px 14px; border-radius: 10px; background: #fff5e9; color: #75400e; font-size: 14px; }
+      .offline-record { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e4e4e1; }
+      .offline-record h2 { margin: 0 0 8px; font-size: 20px; }
+      .offline-record p { margin: 6px 0; overflow-wrap: anywhere; }
+      .offline-record code { overflow-wrap: anywhere; }
+      .offline-ticket { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; padding: 14px; border: 1px solid #e4e4e1; border-radius: 12px; }
+      .offline-ticket img { width: 120px; height: 120px; margin: 0; object-fit: contain; }
+      .offline-ticket a { min-height: 38px; padding: 0 12px; font-size: 13px; }
+      @media (max-width: 480px) { body { padding: 14px; } main { padding: 22px; } .offline-ticket { grid-template-columns: 1fr; } }
     </style>
   </head>
   <body>
     <main>
       <img src="/pasipay-logo.svg" alt="PasiPay">
-      <h1>You're offline</h1>
-      <p>Reconnect to browse events, check payment status, or open your order page.</p>
-      <p><strong>Already saved your ticket?</strong> Open the screenshot or downloaded ticket and show its QR code at the entrance.</p>
-      <a href="/">Try PasiPay again</a>
+      <p class="offline-note" role="status">You're offline. This is a saved copy; account and ticket updates require internet.</p>
+      <h1 id="offline-title">Saved PasiPay information</h1>
+      <section id="offline-content" aria-live="polite"></section>
+      <nav aria-label="Offline navigation">
+        <a href="/my-tickets">My Tickets</a>
+        <a href="/profile">Profile</a>
+        <a href="/">Home</a>
+      </nav>
     </main>
+    <script src="/offline.js" defer></script>
   </body>
 </html>

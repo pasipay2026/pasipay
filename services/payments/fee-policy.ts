@@ -1,5 +1,6 @@
 export const PASIPAY_COMMISSION_PERCENT = 7;
 export const UGANDA_MOBILE_MONEY_PROCESSING_FEE_PERCENT = 3;
+export const PESAPAL_PROCESSING_FEE_PERCENT = 3.5;
 
 export type FeeBearer = "buyer" | "organizer";
 
@@ -12,6 +13,22 @@ export type CheckoutFeeBreakdown = {
   buyerTotalUgx: number;
   organizerNetUgx: number;
 };
+
+export function calculatePesapalBuyerProcessingFeeUgx(ticketFaceValueUgx: number) {
+  if (!Number.isSafeInteger(ticketFaceValueUgx) || ticketFaceValueUgx < 0) {
+    throw new RangeError("Ticket face value must be a non-negative integer UGX amount.");
+  }
+
+  // Gross up the subtotal so the fee is 3.5% of the final amount paid.
+  const feeUgx = Math.round(
+    (ticketFaceValueUgx * PESAPAL_PROCESSING_FEE_PERCENT)
+      / (100 - PESAPAL_PROCESSING_FEE_PERCENT),
+  );
+  if (!Number.isSafeInteger(feeUgx)) {
+    throw new RangeError("Pesapal processing fee must be a safe integer UGX amount.");
+  }
+  return feeUgx;
+}
 
 export function calculateCheckoutFees(
   ticketFaceValueUgx: number,

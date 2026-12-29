@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import Footer from "@/components/layout/footer";
 import ServiceWorkerRegistration from "@/components/pwa/service-worker-registration";
+import { ToastProvider } from "@/components/ui/toast-provider";
 
 export const metadata: Metadata = {
   title: "PasiPay | Uganda event ticketing",
@@ -22,9 +23,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        {children}
-        <ServiceWorkerRegistration />
-        <Footer />
+        <ToastProvider>
+          {children}
+          <ServiceWorkerRegistration />
+          <Footer />
+        </ToastProvider>
       </body>
     </html>
   );

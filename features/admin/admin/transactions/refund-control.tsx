@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 export function RefundControl({
   paymentId,
@@ -16,6 +17,8 @@ export function RefundControl({
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  useToastOnMessage(error, "error");
+  useToastOnMessage(message);
 
   async function submitRefund(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,7 +51,7 @@ export function RefundControl({
   }
 
   if (submitted) {
-    return <p role="status" className="max-w-64 text-sm text-[#187A45]">{message}</p>;
+    return <span className="text-sm font-bold text-[#187A45]">Submitted</span>;
   }
 
   return (
@@ -65,7 +68,7 @@ export function RefundControl({
         <form onSubmit={submitRefund} className="w-72 max-w-[80vw] space-y-2">
           <p className="text-sm font-bold">Refund UGX {amountUgx.toLocaleString("en-UG")}</p>
           <p className="text-xs leading-5 text-[#5A5A5A]">
-            This requests a full refund through the configured sandbox provider. It cannot be reversed here.
+            This submits a full refund request to Pesapal's live service and may move real funds. It cannot be reversed here.
           </p>
           <label className="block space-y-1 text-xs font-bold">
             Reason (at least 10 characters)
@@ -107,8 +110,6 @@ export function RefundControl({
           </div>
         </form>
       )}
-      {error && <p role="alert" className="max-w-64 text-xs text-red-700">{error}</p>}
-      {message && <p role="status" className="max-w-64 text-xs text-[#187A45]">{message}</p>}
     </div>
   );
 }

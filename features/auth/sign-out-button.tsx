@@ -3,11 +3,14 @@
 import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
+import { clearOfflineAccountData } from "@/lib/pwa/offline-data";
 
 export default function SignOutButton() {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  useToastOnMessage(error, "error");
 
   async function signOut() {
     setSubmitting(true);
@@ -18,6 +21,7 @@ export default function SignOutButton() {
         setError("You could not be signed out. Please try again.");
         return;
       }
+      clearOfflineAccountData();
       router.replace("/");
       router.refresh();
     } catch {
@@ -33,7 +37,6 @@ export default function SignOutButton() {
         <LogOut size={16} aria-hidden="true" />
         {submitting ? "Signing out..." : "Sign out"}
       </button>
-      {error && <p className="mt-3 text-sm text-[#B42318]" role="alert">{error}</p>}
     </div>
   );
 }

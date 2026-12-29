@@ -62,6 +62,38 @@ describe("signup password length", () => {
     }));
   });
 
+  it("shows a confirmation message with the submitted email when signup needs confirmation", async () => {
+    mocks.signUp.mockResolvedValueOnce({
+      data: { user: { id: "attendee-id" }, session: null },
+      error: null,
+    });
+
+    const response = await POST(signupRequest("123456"));
+    const payload = await response.json();
+
+    expect(payload.data.requiresEmailConfirmation).toBe(true);
+    expect(payload.data.message).toContain("attendee@example.test");
+    expect(payload.data.message).toContain("inbox");
+    expect(payload.data.message.toLowerCase()).toContain("sign in");
+    const signupOptions = mocks.signUp.mock.calls[0][0];
+    const callbackUrl = new URL(signupOptions.options.emailRedirectTo);
+    expect(callbackUrl.searchParams.get("signup")).toBe("1");
+  });
+
+  it("offers sign-in guidance for signup errors without disclosing whether the email is registered", async () => {
+    mocks.signUp.mockResolvedValueOnce({
+      data: { user: null, session: null },
+      error: { message: "User already registered" },
+    });
+
+    const response = await POST(signupRequest("123456"));
+    const payload = await response.json();
+
+    expect(payload.error.message).toContain("attendee@example.test");
+    expect(payload.error.message).toContain("sign in");
+    expect(payload.error.message).not.toContain("User already registered");
+  });
+
   it("rejects passwords shorter than six characters before creating the account", async () => {
     const response = await POST(signupRequest("12345"));
 

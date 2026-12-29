@@ -5,6 +5,7 @@ import { use, useEffect, useState } from "react";
 import { CheckCircle2, Clock3, Download, Printer, TriangleAlert } from "lucide-react";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { convertSvgQrToPngDataUrl } from "@/services/qr-png";
+import { saveOfflineOrderSnapshot } from "@/lib/pwa/offline-data";
 
 type OrderProps = { params: Promise<{ reference: string }> };
 
@@ -77,6 +78,7 @@ export default function OrderStatusPage({ params }: OrderProps) {
   const [attempt, setAttempt] = useState(0);
   const [ticketData, setTicketData] = useState<OrderTicketData | null>(null);
   const [ticketError, setTicketError] = useState(false);
+  const [offlineCopySaved, setOfflineCopySaved] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (state.kind !== "loaded" || state.order.status !== "paid") return;
@@ -166,6 +168,14 @@ export default function OrderStatusPage({ params }: OrderProps) {
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
   }, [attempt, reference]);
+
+  useEffect(() => {
+    if (state.kind !== "loaded") return;
+    setOfflineCopySaved(saveOfflineOrderSnapshot(reference, {
+      order: state.order,
+      ticketData: state.order.status === "paid" ? ticketData : null,
+    }));
+  }, [reference, state, ticketData]);
 
   if (state.kind === "loading") return (
     <main className="order-page order-page-state" aria-busy="true">
@@ -267,6 +277,11 @@ export default function OrderStatusPage({ params }: OrderProps) {
               </div>
               <p className="ticket-save-notice" role="note">
                 <strong>Save your tickets now.</strong> Download each ticket QR as a PNG, or download/print all tickets as a PDF.
+              </p>
+              <p className="offline-cache-notice" role="status">
+                {offlineCopySaved
+                  ? "A copy of these tickets is saved on this device for offline viewing."
+                  : "To keep tickets available offline, open this order from My Tickets while signed in."}
               </p>
               {ticketError ? (
                 <div className="order-ticket-error" role="alert">

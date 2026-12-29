@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const envKeys = [
-  "PESAPAL_ENVIRONMENT",
   "PESAPAL_CONSUMER_KEY",
   "PESAPAL_CONSUMER_SECRET",
   "PESAPAL_IPN_ID",
@@ -18,8 +17,7 @@ afterEach(() => {
 });
 
 describe("Pesapal transaction status", () => {
-  function configurePesapal(environment: "sandbox" | "live") {
-    process.env.PESAPAL_ENVIRONMENT = environment;
+  function configurePesapal() {
     process.env.PESAPAL_CONSUMER_KEY = "test-consumer-key";
     process.env.PESAPAL_CONSUMER_SECRET = "test-consumer-secret";
     process.env.PESAPAL_IPN_ID = "11111111-1111-4111-8111-111111111111";
@@ -35,7 +33,7 @@ describe("Pesapal transaction status", () => {
 
   it("accepts Pesapal's documented Pending Payment response", async () => {
     vi.resetModules();
-    configurePesapal("sandbox");
+    configurePesapal();
 
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(tokenResponse())
@@ -58,11 +56,15 @@ describe("Pesapal transaction status", () => {
       error: { code: "payment_details_not_found", message: "Pending Payment" },
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://pay.pesapal.com/v3/api/Auth/RequestToken");
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      "https://pay.pesapal.com/v3/api/Transactions/GetTransactionStatus?orderTrackingId=pending-tracking-id",
+    );
   });
 
-  it("uses the live API base and only allows live checkout redirects in live mode", async () => {
+  it("uses the live API and only allows live checkout redirects", async () => {
     vi.resetModules();
-    configurePesapal("live");
+    configurePesapal();
 
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(tokenResponse())

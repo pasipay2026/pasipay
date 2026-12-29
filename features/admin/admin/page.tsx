@@ -5,27 +5,50 @@ import {
   CalendarDays,
   CheckCircle2,
   ClipboardClock,
+  Coins,
   MonitorCheck,
   ReceiptText,
   ShieldAlert,
   Users,
+  Wallet,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { calculateAdminRevenueTotals } from "@/services/admin/revenue-totals";
+import { formatUgx } from "@/services/payments/format-ugx";
 
 export default async function AdminOperationsPage() {
   const supabase = await createClient();
-  const [kyc, disputes, alerts, events] = await Promise.all([
+  const [kyc, disputes, alerts, events, revenueResult] = await Promise.all([
     supabase.from("organizer_payout_accounts").select("id", { count: "exact", head: true }).eq("kyc_status", "pending"),
     supabase.from("payment_transactions").select("id", { count: "exact", head: true }).eq("status", "disputed"),
     supabase.from("system_notifications").select("id", { count: "exact", head: true }).eq("status", "open"),
     supabase.from("events").select("id", { count: "exact", head: true }),
+    supabase.rpc("get_admin_revenue_totals", {}),
   ]);
-  const error = kyc.error || disputes.error || alerts.error || events.error;
+  const revenueBreakdown = revenueResult.data?.[0] ?? null;
+  const revenue = revenueBreakdown ? calculateAdminRevenueTotals(revenueBreakdown) : null;
+  const error = kyc.error || disputes.error || alerts.error || events.error || revenueResult.error || !revenue;
   const metrics = [
     { label: "Pending KYC", value: kyc.count, detail: "Accounts awaiting review", icon: CheckCircle2, tone: "amber" },
     { label: "Active disputes", value: disputes.count, detail: "Transactions flagged", icon: ShieldAlert, tone: "red" },
     { label: "Open alerts", value: alerts.count, detail: "Unresolved notifications", icon: AlertTriangle, tone: "amber" },
     { label: "Events", value: events.count, detail: "Platform-wide records", icon: CalendarDays, tone: "green" },
+    {
+      label: "Total organizer revenue",
+      value: revenue ? formatUgx(revenue.organizerNetRevenueUgx) : "—",
+      detail: "Cumulative earnings after PasiPay commission, refunds, disputes and recorded organizer-borne Pesapal fees; excludes payouts.",
+      icon: Wallet,
+      tone: "green",
+      isRevenue: true,
+    },
+    {
+      label: "PasiPay total revenue",
+      value: revenue ? formatUgx(revenue.pasipayNetRevenueUgx) : "—",
+      detail: "Net platform commissions and ticket-replacement fees after commission refunds; excludes Pesapal fee recovery.",
+      icon: Coins,
+      tone: "amber",
+      isRevenue: true,
+    },
   ];
   const quickLinks = [
     { title: "Events", detail: "Review event status and public details.", href: "/admin/events", icon: CalendarDays },
@@ -57,9 +80,9 @@ export default async function AdminOperationsPage() {
         </section>
       ) : (
         <>
-          <section aria-label="Operational metrics" className="admin-overview-metrics">
-            {metrics.map(({ label, value, detail, icon: Icon, tone }) => (
-              <article key={label} className="admin-overview-metric">
+          <section aria-label="Operational and revenue metrics" className="admin-overview-metrics">
+            {metrics.map(({ label, value, detail, icon: Icon, tone, isRevenue }) => (
+              <article key={label} className={`admin-overview-metric${isRevenue ? " is-revenue" : ""}`}>
                 <div className="admin-overview-metric-main">
                   <div>
                     <p>{label}</p>

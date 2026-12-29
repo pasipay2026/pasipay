@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { getMinimumEventDate } from "@/features/events/event-date";
 import { getApiErrorMessage } from "@/lib/api/client";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 type TicketType = {
   id: string;
@@ -74,6 +75,7 @@ export default function OrganizerEventDraftEditor({ event }: { event: EventData 
   );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  useToastOnMessage(error, "error");
 
   function updateTicket(id: string, field: "name" | "price" | "capacity", value: string) {
     setTickets((current) =>
@@ -203,7 +205,7 @@ export default function OrganizerEventDraftEditor({ event }: { event: EventData 
                 <span>Buyer pays the fee on top of the ticket price</span>
               </label>
               <small className="field-help">
-                The exact fee will be shown at checkout once provider pricing is approved and configured.
+                If the buyer pays, Pesapal's 3.5% processing fee is grossed up so it is 3.5% of the final checkout amount.
               </small>
             </fieldset>
           </div>
@@ -231,7 +233,6 @@ export default function OrganizerEventDraftEditor({ event }: { event: EventData 
           </div>
         </section>
 
-        {error && <p role="alert" className="rounded-md bg-[#FFF1F0] px-3 py-2 text-sm text-[#B42318]">{error}</p>}
         <button type="submit" className="primary-button" disabled={saving}>
           {saving ? "Saving changes..." : "Save draft changes"}
         </button>

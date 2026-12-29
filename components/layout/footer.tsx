@@ -38,7 +38,6 @@ export default function Footer() {
 
       <div className="footer-bottom">
         <p>© 2026 PasiPay. Prototype experience.</p>
-        <p>Pesapal payments currently use sandbox credentials.</p>
       </div>
     </footer>
   );

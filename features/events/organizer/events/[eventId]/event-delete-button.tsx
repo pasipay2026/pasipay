@@ -3,11 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { getApiErrorMessage } from "@/lib/api/client";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 export default function EventDeleteButton({ eventId }: { eventId: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastOnMessage(error, "error");
 
   async function removeEvent() {
     if (!window.confirm("Delete this event? This cannot be undone.")) return;
@@ -39,7 +41,6 @@ export default function EventDeleteButton({ eventId }: { eventId: string }) {
         )}
         {busy ? "Deleting…" : "Delete event"}
       </button>
-      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

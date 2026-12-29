@@ -6,6 +6,7 @@ import { ArrowLeft, Check, ChevronDown, ImagePlus, LoaderCircle, MapPin, Plus, T
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 import { getApiData, getApiErrorMessage } from "@/lib/api/client";
 import {
   initialEventDraft,
@@ -55,6 +56,8 @@ export default function EventSetupPage() {
   const [mediaUploadError, setMediaUploadError] = useState("");
   const eventCreateRequest = useRef<{ body: string; key: string } | null>(null);
   const generatedEventKeyword = useRef("");
+  useToastOnMessage(saveError, "error");
+  useToastOnMessage(mediaUploadError, "error");
 
   useEffect(() => {
     loadDraft();
@@ -466,7 +469,6 @@ export default function EventSetupPage() {
             >
               <ArrowLeft aria-hidden="true" />
             </button>
-            {saveError && <p className="error" role="alert">{saveError}</p>}
             <button type="button" className="primary-button" onClick={createEventDraft} disabled={savingEvent}>
               {savingEvent ? "Saving draft..." : "Save draft"}
             </button>
@@ -670,7 +672,7 @@ export default function EventSetupPage() {
                 </label>
               </div>
               <small className="field-help">
-                The exact fee will be shown at checkout once provider pricing is approved and configured.
+                If the buyer pays, Pesapal's 3.5% processing fee is grossed up so it is 3.5% of the final checkout amount.
               </small>
             </fieldset>
           </div>
@@ -703,7 +705,6 @@ export default function EventSetupPage() {
                   }}
                 />
               </label>
-              {mediaUploadError && <small className="error" role="alert">{mediaUploadError}</small>}
             </div>
 
             {form.bannerImageUrl && (

@@ -240,11 +240,12 @@ export default async function PublicLandingPage() {
             <article className="landing-guide-card" aria-labelledby="attendee-guide-heading">
               <div className="landing-guide-image-frame">
                 <Image
-                  src="/images/festival-crowd.webp"
-                  alt="Crowd enjoying an outdoor music festival"
+                  src="/images/guide-attendee-ticket.jpg"
+                  alt="Attendees at a concert viewing a PasiPay QR ticket on a phone"
                   fill
-                  sizes="(max-width: 640px) 100vw, 960px"
+                  sizes="(max-width: 640px) 100vw, 1180px"
                 />
+                <span className="landing-guide-image-caption">Find your next event</span>
               </div>
               <p className="eyebrow">For attendees</p>
               <h3 id="attendee-guide-heading">Buy a ticket</h3>
@@ -281,11 +282,12 @@ export default async function PublicLandingPage() {
             <article className="landing-guide-card" aria-labelledby="organizer-guide-heading">
               <div className="landing-guide-image-frame">
                 <Image
-                  src="/images/event-venue-setup.webp"
-                  alt="Rows of chairs prepared for a live event"
+                  src="/images/guide-organizer-event.jpg"
+                  alt="Guest showing a PasiPay ticket at an outdoor event"
                   fill
-                  sizes="(max-width: 640px) 100vw, 960px"
+                  sizes="(max-width: 640px) 100vw, 1180px"
                 />
+                <span className="landing-guide-image-caption">Bring your event to life</span>
               </div>
               <p className="eyebrow">For organizers</p>
               <h3 id="organizer-guide-heading">Set up and activate an event</h3>
@@ -328,11 +330,12 @@ export default async function PublicLandingPage() {
             <article className="landing-guide-card" aria-labelledby="usher-guide-heading">
               <div className="landing-guide-image-frame">
                 <Image
-                  src="/images/usher-qr-check.webp"
-                  alt="Attendee presenting a QR code on a phone"
+                  src="/images/guide-usher-checkin.jpg"
+                  alt="An usher scanning a guest's QR ticket at the event entrance"
                   fill
-                  sizes="(max-width: 640px) 100vw, 960px"
+                  sizes="(max-width: 640px) 100vw, 1180px"
                 />
+                <span className="landing-guide-image-caption">Scan. Welcome. Enjoy.</span>
               </div>
               <p className="eyebrow">For Ushers</p>
               <h3 id="usher-guide-heading">Check tickets at the gate</h3>
@@ -366,25 +369,6 @@ export default async function PublicLandingPage() {
               <Link className="landing-guide-link" href="/auth/sign-in">Usher sign in</Link>
             </article>
           </div>
-          <p className="landing-image-credit landing-guide-image-credit">
-            Guide photos by{" "}
-            <a
-              href="https://unsplash.com/photos/a-room-filled-with-white-chairs-covered-in-gold-sashes-NPDHND9z85Y?utm_source=pasipay&utm_medium=referral"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Fabio Guntur
-            </a>{" "}
-            and{" "}
-            <a
-              href="https://unsplash.com/photos/a-person-holding-a-cell-phone-VaeGMpaSlck?utm_source=pasipay&utm_medium=referral"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Claudio Schwarz
-            </a>{" "}
-            on Unsplash.
-          </p>
         </section>
       </section>
     </main>

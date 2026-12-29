@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUser } from "@/lib/auth";
 import SignOutButton from "@/features/auth/sign-out-button";
 import ProfileEditor from "@/features/auth/profile-editor";
+import OfflineAccountCache from "@/components/pwa/offline-account-cache";
 
 const roleLabels = {
   attendee: "Attendee",
@@ -60,6 +61,25 @@ export default async function ProfilePage() {
   return (
     <main className="page-shell profile-page">
       <section className="public-layout profile-layout">
+        <OfflineAccountCache
+          userId={user.id}
+          type="profile"
+          value={{
+            name: user.name,
+            email: user.email,
+            phone: user.phone,
+            roleLabel: roleLabels[user.role],
+            ...(error ? {} : { organizerCode: profile?.organizer_code ?? null }),
+            ticketCount: ticketCountError ? null : ticketCount,
+          }}
+        />
+        {!ordersError && (
+          <OfflineAccountCache
+            userId={user.id}
+            type="tickets"
+            value={{ orders: orders ?? [] }}
+          />
+        )}
         <div className="profile-heading">
           <h1>My Profile</h1>
           <p>Manage your account information and access your PasiPay activity.</p>

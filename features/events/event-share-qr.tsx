@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Download, Share } from "lucide-react";
 import { createBrandedQrDataUrl } from "@/services/qr";
 import { convertSvgQrToPngDataUrl } from "@/services/qr-png";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 export default function EventShareQr({
   eventId,
@@ -21,6 +22,7 @@ export default function EventShareQr({
   const [eventUrl, setEventUrl] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [error, setError] = useState("");
+  useToastOnMessage(error, "error");
 
   useEffect(() => {
     let current = true;
@@ -100,7 +102,6 @@ export default function EventShareQr({
             <span>Share</span>
           </a>
         )}
-        {error && <p className="event-share-qr-error" role="alert">{error}</p>}
       </div>
     </section>
   );

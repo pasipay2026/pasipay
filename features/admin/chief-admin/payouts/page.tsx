@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Banknote, CircleCheck, Clock3, Landmark } from "lucide-react";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 type Candidate = {
   event_id: string;
@@ -56,6 +57,8 @@ export function ChiefAdminPayouts({ currentUserId }: { currentUserId: string }) 
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  useToastOnMessage(error, "error");
+  useToastOnMessage(message);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -181,10 +184,8 @@ export function ChiefAdminPayouts({ currentUserId }: { currentUserId: string }) 
           <Landmark aria-hidden="true" />
         </header>
         <p className="admin-payout-policy">
-          Only after the event end time, and only after Pesapal settlement reconciliation. Pesapal fees must come from the actual merchant statement. Buyer-borne fees remain blocked until the contracted fee schedule is configured.
+          Only after the event end time and Pesapal settlement reconciliation. Pesapal fees must come from the actual merchant statement. Buyer-borne fees are collected at 3.5% of the final checkout amount and are not deducted from the Organizer payout.
         </p>
-        {error && <p className="admin-payout-notice is-error" role="alert">{error}</p>}
-        {message && <p className="admin-payout-notice is-success" role="status">{message}</p>}
         {!data ? (
           !error && <LoadingSpinner label="Loading payout records" size="sm" />
         ) : (
@@ -221,7 +222,7 @@ export function ChiefAdminPayouts({ currentUserId }: { currentUserId: string }) 
                   <form className="admin-payout-form" onSubmit={(event) => void submitPayout(event, candidate)}>
                     <label className="grid gap-1 text-sm font-bold">
                       Pesapal fees from statement (UGX)
-                      <input name="pesapal_fee_ugx" type="number" min={0} step={1} max={candidate.gross_amount_ugx - 1} defaultValue={0} required className="min-h-11 rounded-lg border border-[#E4E4E1] px-3 font-normal" />
+                      <input name="pesapal_fee_ugx" type="number" min={0} step={1} max={candidate.fee_bearer === "organizer" ? candidate.gross_amount_ugx - 1 : undefined} defaultValue={0} required className="min-h-11 rounded-lg border border-[#E4E4E1] px-3 font-normal" />
                     </label>
                     <label className="grid gap-1 text-sm font-bold">
                       Pesapal merchant settlement reference

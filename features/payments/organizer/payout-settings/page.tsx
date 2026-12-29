@@ -5,6 +5,7 @@ import {
   ReviewStatusBadge,
   reviewStatusLabel,
 } from "@/features/payments/organizer/payout-settings/review-status-badge";
+import { formatUgx } from "@/services/payments/format-ugx";
 
 export default async function OrganizerPayoutSettingsPage() {
   const supabase = await createClient();
@@ -190,7 +191,7 @@ export default async function OrganizerPayoutSettingsPage() {
                       </p>
                       <p>
                         {payoutForEvent
-                          ? `UGX ${payoutForEvent.payout_amount_ugx.toLocaleString("en-UG")}`
+                          ? formatUgx(payoutForEvent.payout_amount_ugx)
                           : "Amount confirmed after settlement"}
                       </p>
                     </div>

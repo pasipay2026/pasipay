@@ -22,9 +22,9 @@ Use the following stack unless the user explicitly changes it or the existing re
 - **Tailwind CSS** for component styling and responsive layouts.
 - **Supabase** for PostgreSQL, authentication, and Row Level Security (RLS).
 - **Cloudflare Workers** with **OpenNext** for hosting and deployment.
-- **Pesapal** for attendee checkout; payout release is a manual, audited post-event operation after settlement. The adapter supports sandbox and live modes, with sandbox as the default.
+- **Pesapal live API only** for attendee checkout; payout release is a manual, audited post-event operation after settlement. Development and staging must use mocked payments, never live checkout attempts.
 - **PWA:** Installable and mobile-first. The service worker caches only same-origin static assets and an offline page; it never caches order data or ticket QR codes.
-- **Current release mode:** The production Worker is deployed, but production credentials and the live Pesapal IPN are not configured; live checkout is not ready.
+- **Current release mode:** The production Worker targets Pesapal live. Live credentials and the registered production IPN must be configured as Cloudflare Worker secrets/variables before checkout is available.
 - **Lucide React** for interface icons. Use its consistent outline/line icon style, normally at Lucide’s standard stroke weight. Do not mix icon libraries, use emoji as interface icons, or draw ad hoc icon glyphs.
 
 Do not expose Supabase service-role credentials, Pesapal keys, or payout-encryption keys in browser code. Keep business rules in typed server-side modules or database functions rather than duplicating them in page components.
@@ -48,7 +48,7 @@ Suggested MVP delivery sequence, not blanket authorization to build all of it:
 3. Saved QR tickets and QR-based usher check-in.
 4. Chief Admin two-person payout authorization and audit trail.
 5. Cloudflare deployment and scheduled operations.
-6. Keep provider integrations in sandbox until credentials, compliance checks, and explicit live-launch approval are complete.
+6. Use only Pesapal's live API; use mocks for development and tests, and do not enable real checkout until credentials, compliance checks, and explicit live-launch approval are complete.
 
 ## 4. Mock data before database connection
 

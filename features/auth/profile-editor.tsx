@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { Check, Mail, Pencil, Phone, UserRound, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 type ProfileEditorProps = {
   name: string;
@@ -16,6 +17,7 @@ export default function ProfileEditor({ name, email, phone }: ProfileEditorProps
   const [editing, setEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  useToastOnMessage(error, "error");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -97,7 +99,6 @@ export default function ProfileEditor({ name, email, phone }: ProfileEditorProps
               />
             </label>
           </div>
-          {error && <p className="profile-edit-error" role="alert">{error}</p>}
           <div className="profile-edit-actions">
             <button type="button" className="profile-edit-cancel" onClick={() => setEditing(false)} disabled={submitting}>
               <X aria-hidden="true" /> Cancel

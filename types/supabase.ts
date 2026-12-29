@@ -368,34 +368,6 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
-      efris_commission_invoices: {
-        Row: {
-          id: string;
-          order_id: string;
-          event_id: string;
-          order_reference: string;
-          seller_legal_name: string;
-          commission_amount_ugx: number;
-          status: "pending" | "processing" | "submitted" | "failed";
-          efris_reference: string | null;
-          failure_code: string | null;
-          attempt_count: number;
-          next_attempt_at: string | null;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: Pick<
-          Database["public"]["Tables"]["efris_commission_invoices"]["Row"],
-          "order_id" | "event_id" | "order_reference" | "seller_legal_name" | "commission_amount_ugx"
-        > & Partial<
-          Omit<
-            Database["public"]["Tables"]["efris_commission_invoices"]["Row"],
-            "id" | "order_id" | "event_id" | "order_reference" | "seller_legal_name" | "commission_amount_ugx"
-          >
-        >;
-        Update: Partial<Database["public"]["Tables"]["efris_commission_invoices"]["Row"]>;
-        Relationships: [];
-      };
       payment_refund_requests: {
         Row: {
           id: string;
@@ -847,6 +819,14 @@ export type Database = {
         Args: { p_event_id?: string | null };
         Returns: { entry_type: string; total_ugx: string }[];
       };
+      get_admin_revenue_totals: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          organizer_ledger_total_ugx: string;
+          organizer_pesapal_fees_ugx: string;
+          pasipay_net_revenue_ugx: string;
+        }[];
+      };
       get_payment_records: {
         Args: {
           p_event_id?: string | null;
@@ -893,6 +873,14 @@ export type Database = {
       promote_registered_admin: {
         Args: {
           p_email: string;
+          p_request_id: string;
+        };
+        Returns: string;
+      };
+      assign_registered_admin_role: {
+        Args: {
+          p_email: string;
+          p_role: string;
           p_request_id: string;
         };
         Returns: string;

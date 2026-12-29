@@ -63,21 +63,25 @@ export async function POST(request: Request) {
         ...(role === "usher" ? { organizer_code: organizerCode } : {}),
       },
       emailRedirectTo: new URL(
-        `/auth/callback?next=${encodeURIComponent(redirectTo)}`,
+        `/auth/callback?next=${encodeURIComponent(redirectTo)}&signup=1`,
         request.url,
       ).toString(),
     },
   });
 
   if (error) {
-    return apiError("SIGNUP_FAILED", "Could not create the account. Check the details and try again.", 400);
+    return apiError(
+      "SIGNUP_FAILED",
+      `We couldn't finish setting up your account. Please check your details and try again. If you've used PasiPay before, you can sign in or check ${email}'s inbox for a confirmation link.`,
+      400,
+    );
   }
 
   if (!data.session) {
     return apiSuccess({
       success: true,
       requiresEmailConfirmation: true,
-      message: "If the address can be registered, check its inbox to confirm the account.",
+      message: `Almost there! If you're setting up a new PasiPay account, check ${email}'s inbox for the confirmation link. Already have an account? Sign in to continue.`,
       redirectTo,
     });
   }
@@ -86,8 +90,8 @@ export async function POST(request: Request) {
     success: true,
     requiresEmailConfirmation: false,
     message: role === "usher"
-      ? "Your Usher account is ready. The Organizer must approve you and assign active events before you can check in tickets."
-      : "Your account is ready.",
+      ? "Account registered successfully. The Organizer must approve you and assign active events before you can check in tickets."
+      : "Account registered successfully.",
     redirectTo,
   });
 }

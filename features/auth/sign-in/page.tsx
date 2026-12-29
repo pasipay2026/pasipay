@@ -3,14 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { getApiData, getApiErrorMessage } from "@/lib/api/client";
+import { useToast, useToastOnMessage } from "@/components/ui/toast-provider";
 
 export default function LoginPage() {
   const router = useRouter();
+  const showToast = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  useToastOnMessage(error, "error");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,6 +46,11 @@ export default function LoginPage() {
         "redirectTo" in payload &&
         typeof payload.redirectTo === "string"
       ) {
+        showToast(
+          "message" in payload && typeof payload.message === "string"
+            ? payload.message
+            : "Signed in successfully.",
+        );
         router.replace(payload.redirectTo);
         router.refresh();
       } else {
@@ -76,22 +86,30 @@ export default function LoginPage() {
               required
             />
           </label>
-          <label className="block text-sm font-bold">
-            Password
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 outline-none focus:border-[#E87524]"
-              required
-            />
-          </label>
-          {error && (
-            <p role="alert" className="rounded-md bg-[#FFF1F0] px-3 py-2 text-sm text-[#B42318]">
-              {error}
-            </p>
-          )}
+          <div>
+            <label htmlFor="sign-in-password" className="block text-sm font-bold">Password</label>
+            <div className="relative mt-2">
+              <input
+                id="sign-in-password"
+                type={passwordVisible ? "text" : "password"}
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 pr-11 outline-none focus:border-[#E87524]"
+                required
+              />
+              <button
+                type="button"
+                aria-label={passwordVisible ? "Hide password" : "Show password"}
+                aria-controls="sign-in-password"
+                aria-pressed={passwordVisible}
+                onClick={() => setPasswordVisible((visible) => !visible)}
+                className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-md text-[#5A5A5A] hover:text-[#171717] focus-visible:outline-2 focus-visible:outline-[#E87524]"
+              >
+                {passwordVisible ? <EyeOff aria-hidden="true" size={18} /> : <Eye aria-hidden="true" size={18} />}
+              </button>
+            </div>
+          </div>
           <button
             type="submit"
             disabled={submitting}

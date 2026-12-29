@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import type { Json } from "@/types/supabase";
 import { WithdrawalRequestButton } from "@/features/events/organizer/withdrawal-request-button";
 import { getEventStatusInfo, isEventEnded } from "@/features/events/event-status";
+import { formatUgx } from "@/services/payments/format-ugx";
 import {
   ReviewStatusBadge,
   reviewStatusLabel,
@@ -57,10 +58,6 @@ function formatDate(value: string) {
     minute: "2-digit",
     timeZone: "Africa/Kampala",
   }).format(new Date(value));
-}
-
-function formatUGX(value: bigint) {
-  return `UGX ${value.toLocaleString("en-UG")}`;
 }
 
 export default async function OrganizerDashboardPage() {
@@ -173,7 +170,7 @@ export default async function OrganizerDashboardPage() {
             </article>
             <article className="rounded-xl border border-[#E4E4E1] bg-white p-5">
               <p className="text-sm font-bold text-[#5A5A5A]">Total revenue</p>
-              <p className="mt-3 text-2xl font-extrabold">{formatUGX(totalRevenue)}</p>
+              <p className="mt-3 text-2xl font-extrabold">{formatUgx(totalRevenue)}</p>
               <p className="mt-1 text-xs text-[#5A5A5A]">Organizer net allocation after fees and adjustments</p>
             </article>
           </section>

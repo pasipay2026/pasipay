@@ -1,7 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { calculateCheckoutFees } from "@/services/payments/fee-policy";
+import {
+  calculateCheckoutFees,
+  calculatePesapalBuyerProcessingFeeUgx,
+} from "@/services/payments/fee-policy";
 
 describe("event-selected gateway fee bearer", () => {
+  it("grosses up the buyer fee so it is 3.5% of the final checkout amount", () => {
+    const processingFeeUgx = calculatePesapalBuyerProcessingFeeUgx(100_000);
+
+    expect(processingFeeUgx).toBe(3_627);
+    expect(calculateCheckoutFees(100_000, processingFeeUgx, "buyer")).toMatchObject({
+      buyerProcessingFeeUgx: 3_627,
+      buyerTotalUgx: 103_627,
+      organizerNetUgx: 93_000,
+    });
+  });
+
+  it("rejects a negative ticket subtotal when calculating the Pesapal fee", () => {
+    expect(() => calculatePesapalBuyerProcessingFeeUgx(-1)).toThrow(RangeError);
+  });
+
   it("adds the processing fee to a buyer-borne checkout without reducing the organizer allocation", () => {
     expect(calculateCheckoutFees(100_000, 3_000, "buyer")).toEqual({
       ticketFaceValueUgx: 100_000,

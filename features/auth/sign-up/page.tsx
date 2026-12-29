@@ -3,22 +3,26 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { getApiData, getApiErrorMessage } from "@/lib/api/client";
+import { useToast, useToastOnMessage } from "@/components/ui/toast-provider";
 
 type SignUpRole = "attendee" | "organizer" | "usher";
 
 export default function SignUpPage() {
   const router = useRouter();
+  const showToast = useToast();
   const [submitting, setSubmitting] = useState(false);
   const [role, setRole] = useState<SignUpRole>("attendee");
-  const [notice, setNotice] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [confirmationVisible, setConfirmationVisible] = useState(false);
   const [error, setError] = useState("");
+  useToastOnMessage(error, "error");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
     setError("");
-    setNotice("");
 
     const form = new FormData(event.currentTarget);
     const fullName = String(form.get("name") ?? "").trim();
@@ -65,14 +69,20 @@ export default function SignUpPage() {
         "requiresEmailConfirmation" in payload &&
         payload.requiresEmailConfirmation === true
       ) {
-        setNotice(
+        showToast(
           "message" in payload && typeof payload.message === "string"
             ? payload.message
-            : "Check your email to continue.",
+            : `Almost there! If you're setting up a new PasiPay account, check ${email}'s inbox for the confirmation link. Already have an account? Sign in to continue.`,
         );
         return;
       }
 
+      showToast(
+        payload && typeof payload === "object"
+          && "message" in payload && typeof payload.message === "string"
+          ? payload.message
+          : "Account registered successfully.",
+      );
       const redirectTo = payload && typeof payload === "object"
         && "redirectTo" in payload && typeof payload.redirectTo === "string"
         ? payload.redirectTo
@@ -145,38 +155,54 @@ export default function SignUpPage() {
               className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 outline-none focus:border-[#E87524] focus:ring-2 focus:ring-[#E87524]/20"
             />
           </label>
-          <label className="block text-sm font-bold">
-            Password
-            <input
-              name="password"
-              type="password"
-              required
-              minLength={6}
-              autoComplete="new-password"
-              className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 outline-none focus:border-[#E87524] focus:ring-2 focus:ring-[#E87524]/20"
-            />
-          </label>
-          <label className="block text-sm font-bold">
-            Confirm password
-            <input
-              name="confirmation"
-              type="password"
-              required
-              minLength={6}
-              autoComplete="new-password"
-              className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 outline-none focus:border-[#E87524] focus:ring-2 focus:ring-[#E87524]/20"
-            />
-          </label>
-          {error && (
-            <p role="alert" className="rounded-md bg-[#FFF1F0] px-3 py-2 text-sm text-[#B42318]">
-              {error}
-            </p>
-          )}
-          {notice && (
-            <p role="status" aria-live="polite" className="rounded-md bg-[#EAF5EE] px-3 py-2 text-sm text-[#187A45]">
-              {notice}
-            </p>
-          )}
+          <div>
+            <label htmlFor="sign-up-password" className="block text-sm font-bold">Password</label>
+            <div className="relative mt-2">
+              <input
+                id="sign-up-password"
+                name="password"
+                type={passwordVisible ? "text" : "password"}
+                required
+                minLength={6}
+                autoComplete="new-password"
+                className="w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 pr-11 outline-none focus:border-[#E87524] focus:ring-2 focus:ring-[#E87524]/20"
+              />
+              <button
+                type="button"
+                aria-label={passwordVisible ? "Hide password" : "Show password"}
+                aria-controls="sign-up-password"
+                aria-pressed={passwordVisible}
+                onClick={() => setPasswordVisible((visible) => !visible)}
+                className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-md text-[#5A5A5A] hover:text-[#171717] focus-visible:outline-2 focus-visible:outline-[#E87524]"
+              >
+                {passwordVisible ? <EyeOff aria-hidden="true" size={18} /> : <Eye aria-hidden="true" size={18} />}
+              </button>
+            </div>
+          </div>
+          <div>
+            <label htmlFor="sign-up-password-confirmation" className="block text-sm font-bold">Confirm password</label>
+            <div className="relative mt-2">
+              <input
+                id="sign-up-password-confirmation"
+                name="confirmation"
+                type={confirmationVisible ? "text" : "password"}
+                required
+                minLength={6}
+                autoComplete="new-password"
+                className="w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 pr-11 outline-none focus:border-[#E87524] focus:ring-2 focus:ring-[#E87524]/20"
+              />
+              <button
+                type="button"
+                aria-label={confirmationVisible ? "Hide password" : "Show password"}
+                aria-controls="sign-up-password-confirmation"
+                aria-pressed={confirmationVisible}
+                onClick={() => setConfirmationVisible((visible) => !visible)}
+                className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-md text-[#5A5A5A] hover:text-[#171717] focus-visible:outline-2 focus-visible:outline-[#E87524]"
+              >
+                {confirmationVisible ? <EyeOff aria-hidden="true" size={18} /> : <Eye aria-hidden="true" size={18} />}
+              </button>
+            </div>
+          </div>
           <button
             type="submit"
             disabled={submitting}

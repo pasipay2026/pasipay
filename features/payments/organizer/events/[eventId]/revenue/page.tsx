@@ -3,10 +3,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-
-function formatUGX(value: string) {
-  return `UGX ${BigInt(value).toLocaleString("en-UG")}`;
-}
+import { formatUgx } from "@/services/payments/format-ugx";
 
 export default async function OrganizerEventRevenuePage({
   params,
@@ -58,23 +55,23 @@ export default async function OrganizerEventRevenuePage({
             <div className="revenue-grid" aria-label="Live revenue summary">
               <div className="metric-card">
                 <span>Gross ticket face value</span>
-                <strong>{formatUGX(revenue.gross_face_value_ugx)}</strong>
+                <strong>{formatUgx(BigInt(revenue.gross_face_value_ugx))}</strong>
               </div>
               <div className="metric-card">
                 <span>PasiPay commission</span>
-                <strong>{formatUGX(revenue.platform_commission_ugx)}</strong>
+                <strong>{formatUgx(BigInt(revenue.platform_commission_ugx))}</strong>
               </div>
               <div className="metric-card">
                 <span>Pesapal fees reconciled</span>
-                <strong>{formatUGX(revenue.provider_fee_ugx)}</strong>
+                <strong>{formatUgx(BigInt(revenue.provider_fee_ugx))}</strong>
               </div>
               <div className="metric-card">
                 <span>Organizer net allocation</span>
-                <strong>{formatUGX(revenue.organizer_net_allocated_ugx)}</strong>
+                <strong>{formatUgx(BigInt(revenue.organizer_net_allocated_ugx))}</strong>
               </div>
               <div className="metric-card metric-card-success">
                 <span>Paid to Organizer</span>
-                <strong>{formatUGX(revenue.organizer_net_settled_ugx)}</strong>
+                <strong>{formatUgx(BigInt(revenue.organizer_net_settled_ugx))}</strong>
               </div>
             </div>
 

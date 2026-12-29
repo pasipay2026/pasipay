@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { CalendarDays, ShieldCheck, Sparkles, TicketCheck } from "lucide-react";
+import { CalendarDays, ShieldCheck, TicketCheck } from "lucide-react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import PaginationControls from "@/components/ui/pagination-controls";
@@ -24,8 +24,8 @@ async function PublicEventsContent({
   const { data, error, count } = await supabase
     .from("public_events")
     .select("id, name, description, venue, starts_at, category, banner_image_url, additional_image_urls", { count: "exact" })
-    .order("starts_at", { ascending: true })
-    .order("id", { ascending: true })
+    .order("starts_at", { ascending: false })
+    .order("id", { ascending: false })
     .range(offset, offset + PAGE_SIZE - 1);
   if ((count ?? 0) > 0 && offset >= (count ?? 0)) {
     redirect(`/events?page=${Math.ceil((count ?? 0) / PAGE_SIZE)}`);
@@ -36,7 +36,6 @@ async function PublicEventsContent({
       <section className="public-layout">
         <header className="public-events-hero">
           <div className="public-events-hero-copy">
-            <p className="public-events-hero-kicker"><Sparkles aria-hidden="true" /> Discover on PasiPay</p>
             <h1>Find your next great experience.</h1>
             <p>Browse upcoming events, choose your tickets, and keep everything ready for the big day.</p>
             <div className="public-events-hero-points">

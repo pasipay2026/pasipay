@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 type DestinationDetails = {
   country: string;
@@ -24,6 +25,8 @@ export function PayoutDestinationReviewControls({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  useToastOnMessage(error, "error");
+  useToastOnMessage(message);
 
   async function openDetails() {
     setBusy(true);
@@ -135,8 +138,6 @@ export function PayoutDestinationReviewControls({
           </div>
         </div>
       )}
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {message && <p role="status" className="text-sm text-[#5A5A5A]">{message}</p>}
     </div>
   );
 }

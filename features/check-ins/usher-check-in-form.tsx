@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
 import { CalendarDays, Camera, ScanLine, ShieldCheck, TicketCheck } from "lucide-react";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 type AssignedEvent = { id: string; name: string };
 type Result = {
@@ -29,6 +30,7 @@ export default function UsherCheckInForm({ events }: { events: AssignedEvent[] }
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result | null>(null);
   const [scanning, setScanning] = useState(false);
+  useToastOnMessage(error, "error");
   const videoRef = useRef<HTMLVideoElement>(null);
   const scannerControls = useRef<IScannerControls | null>(null);
   const scanInFlight = useRef(false);
@@ -141,6 +143,12 @@ export default function UsherCheckInForm({ events }: { events: AssignedEvent[] }
       tone: "bg-[#EAF5EE] text-[#187A45]",
       detail: `${result.ticket_type ?? "Ticket"}${result.security_code_matches === undefined ? " · QR verified" : ` · Security code: ${result.security_code_matches ? "MATCH" : "NO MATCH"}`}`,
     }
+    : result?.result === "event_not_started"
+      ? {
+        title: "Check-in opens on the event day",
+        tone: "bg-[#FFF7E6] text-[#8A5A00]",
+        detail: "Please ask the attendee to return on the event date. Their ticket has not been checked in.",
+      }
     : result?.result === "already_used"
       ? {
         title: "Ticket already used",
@@ -231,7 +239,7 @@ export default function UsherCheckInForm({ events }: { events: AssignedEvent[] }
               </button>
             </form>
           </div>
-          {error && <p className="usher-checkin-error" role="alert">{error}</p>}
+
           {resultPresentation && (
             <div className={`usher-checkin-result ${resultPresentation.tone}`} role="status" aria-live="polite">
               <p>{resultPresentation.title}</p>

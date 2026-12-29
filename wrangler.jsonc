@@ -5,8 +5,7 @@
   "compatibility_date": "2026-12-23",
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
-    "NEXT_PUBLIC_SITE_URL": "https://pasipay.mastad14320.workers.dev",
-    "PESAPAL_ENVIRONMENT": "live"
+    "NEXT_PUBLIC_SITE_URL": "https://pasipay.mastad14320.workers.dev"
   },
   "assets": {
     "directory": ".open-next/assets",

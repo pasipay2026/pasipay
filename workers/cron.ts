@@ -5,7 +5,6 @@ interface Env {
 
 const requiredJobs = [
   "/api/v1/operations/maintenance",
-  "/api/v1/operations/efris-invoices",
 ];
 
 export default {

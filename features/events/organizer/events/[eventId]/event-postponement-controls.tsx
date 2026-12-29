@@ -5,6 +5,7 @@ import { CalendarClock } from "lucide-react";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { getMinimumEventDate, isEventStartDateAllowed } from "@/features/events/event-date";
 import { getApiErrorMessage } from "@/lib/api/client";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 type PostponementRequest = {
   id: string;
@@ -54,6 +55,8 @@ export default function EventPostponementControls({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastOnMessage(error, "error");
+  useToastOnMessage(notice);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -180,15 +183,11 @@ export default function EventPostponementControls({
               />
             </label>
           </div>
-          {error && <p className="event-postponement-error" role="alert">{error}</p>}
-          {notice && <p className="event-postponement-notice" role="status">{notice}</p>}
           <button type="button" className="primary-button" onClick={() => void submit()} disabled={saving}>
             {saving ? "Submitting request..." : "Request postponement"}
           </button>
         </div>
       )}
-      {error && !loading && request?.status === "pending" && <p className="event-postponement-error" role="alert">{error}</p>}
-      {notice && request?.status === "pending" && <p className="event-postponement-notice" role="status">{notice}</p>}
     </section>
   );
 }

@@ -403,7 +403,7 @@ describe("checkout, payment fulfillment, replacement, and check-in integration",
     expect(mocks.rateLimit).not.toHaveBeenCalled();
   });
 
-  it("keeps a sandbox order pending when Pesapal reports Pending Payment", async () => {
+  it("keeps a Pesapal order pending when the provider reports Pending Payment", async () => {
     mocks.pesapalConfigured = true;
     mocks.transaction = {
       id: transactionId,
@@ -488,6 +488,47 @@ describe("checkout, payment fulfillment, replacement, and check-in integration",
     });
     expect(payload.data.result).toBe("valid");
     expect(JSON.stringify(payload)).not.toContain("123456");
+  });
+
+  it("does not return ticket details for a QR check before the event date", async () => {
+    mocks.userRpc.mockResolvedValueOnce({
+      data: [{
+        ticket_id: ticketId,
+        event_id: eventId,
+        ticket_type_name: "General",
+        result: "event_not_started",
+      }],
+      error: null,
+    });
+    const response = await POST(post("/usher/check-ins", {
+      ticket_code: "PP-TICKET-CODE",
+      event_id: eventId,
+      method: "qr",
+    }));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toEqual({ result: "event_not_started" });
+  });
+
+  it("does not return ticket details or security-code status for a manual pre-event check", async () => {
+    mocks.userRpc.mockResolvedValueOnce({
+      data: [{
+        ticket_id: ticketId,
+        event_id: eventId,
+        ticket_type_name: "General",
+        result: "event_not_started",
+        security_code_matches: true,
+      }],
+      error: null,
+    });
+    const response = await POST(post("/usher/check-ins", {
+      ticket_code: "PP-TICKET-CODE",
+      event_id: eventId,
+      security_code: "123456",
+    }));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toEqual({ result: "event_not_started" });
   });
 
   it("submits only a full, confirmed Pesapal refund without marking it complete", async () => {

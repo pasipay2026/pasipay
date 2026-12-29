@@ -4,16 +4,17 @@ import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { getApiData, getApiErrorMessage } from "@/lib/api/client";
+import { useToast, useToastOnMessage } from "@/components/ui/toast-provider";
 
 export default function ForgotPasswordPage() {
+  const showToast = useToast();
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  useToastOnMessage(error, "error");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
-    setNotice("");
     setError("");
 
     const formData = new FormData(event.currentTarget);
@@ -30,7 +31,7 @@ export default function ForgotPasswordPage() {
       }
 
       const payload = getApiData(result);
-      setNotice(
+      showToast(
         payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
           ? payload.message
           : "If an account exists, a reset link will be sent.",
@@ -52,8 +53,6 @@ export default function ForgotPasswordPage() {
           <label className="block text-sm font-bold">Email
             <input name="email" type="email" required autoComplete="email" className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5 outline-none focus:border-[#E87524] focus:ring-2 focus:ring-[#E87524]/20" />
           </label>
-          {error && <p role="alert" className="rounded-md bg-[#FFF1F0] px-3 py-2 text-sm text-[#B42318]">{error}</p>}
-          {notice && <p role="status" aria-live="polite" className="rounded-md bg-[#EAF5EE] px-3 py-2 text-sm text-[#187A45]">{notice}</p>}
           <button type="submit" disabled={submitting} className="w-full rounded-md bg-[#E87524] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-60">{submitting ? "Sending request..." : "Send reset link"}</button>
         </form>
         <p className="mt-5 flex justify-center">

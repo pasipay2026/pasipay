@@ -3,10 +3,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-
-function formatUGX(value: number) {
-  return `UGX ${value.toLocaleString("en-UG")}`;
-}
+import { formatUgx } from "@/services/payments/format-ugx";
 
 function statusLabel(value: string) {
   const label = value.replace(/_/g, " ");
@@ -83,7 +80,7 @@ export default async function OrganizerEventTransactionsPage({
                     {transactions?.map((transaction) => (
                       <div className="table-row" role="row" key={transaction.transaction_id}>
                         <span role="cell"><strong>{transaction.order_reference}</strong></span>
-                        <span role="cell">{formatUGX(transaction.amount_ugx)}</span>
+                        <span role="cell">{formatUgx(transaction.amount_ugx)}</span>
                         <span role="cell"><span className={`status-badge status-${transaction.status}`}>{statusLabel(transaction.status)}</span></span>
                         <span role="cell"><span className={`status-badge status-${transaction.settlement_status}`}>{statusLabel(transaction.settlement_status)}</span></span>
                         <span role="cell"><time dateTime={transaction.created_at}>{new Date(transaction.created_at).toLocaleString("en-UG", { timeZone: "Africa/Kampala" })}</time></span>

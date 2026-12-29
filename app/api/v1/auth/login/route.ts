@@ -57,6 +57,7 @@ export async function POST(request: Request) {
   };
   return apiSuccess({
     user,
+    message: "This account was already registered; you are now signed in.",
     redirectTo: user.mustChangePassword
       ? "/auth/change-password"
       : getSafeRedirectPathForRole(user.role, credentials.next),

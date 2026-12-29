@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { useToast, useToastOnMessage } from "@/components/ui/toast-provider";
 import OrganizerUsherManagement from "@/features/check-ins/organizer/events/[eventId]/ushers/usher-management";
 import SignOutButton from "@/features/auth/sign-out-button";
 
@@ -13,12 +14,13 @@ type Profile = {
 };
 
 export default function OrganizerSettingsPage() {
+  const showToast = useToast();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  useToastOnMessage(profile ? error : "", "error");
 
   useEffect(() => {
     let active = true;
@@ -61,7 +63,6 @@ export default function OrganizerSettingsPage() {
     if (!profile) return;
 
     setError("");
-    setNotice("");
     const formData = new FormData(event.currentTarget);
     const fullName = String(formData.get("name") ?? "").trim();
     const phone = String(formData.get("phone") ?? "").trim();
@@ -88,7 +89,7 @@ export default function OrganizerSettingsPage() {
       return;
     }
     setProfile(data);
-    setNotice("Profile updated.");
+    showToast("Profile updated.");
   }
 
   if (loading) {
@@ -131,8 +132,6 @@ export default function OrganizerSettingsPage() {
           Phone number (optional)
           <input name="phone" type="tel" autoComplete="tel" defaultValue={profile.phone_e164 ?? ""} placeholder="+256700000000" className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5" />
         </label>
-        {error && <p role="alert" className="sm:col-span-2 rounded-md bg-[#FFF1F0] px-3 py-2 text-sm text-[#B42318]">{error}</p>}
-        {notice && <p role="status" aria-live="polite" className="sm:col-span-2 rounded-md bg-[#EAF5EE] px-3 py-2 text-sm text-[#187A45]">{notice}</p>}
         <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
           <button type="submit" disabled={submitting} className="rounded-md bg-[#E87524] px-4 py-2.5 text-sm font-extrabold text-white disabled:opacity-60">
             {submitting ? "Saving..." : "Save profile"}

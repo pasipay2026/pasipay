@@ -1,9 +1,7 @@
 type PesapalRecord = Record<string, unknown>;
 
-const SANDBOX_API = "https://cybqa.pesapal.com/pesapalv3/api";
 const LIVE_API = "https://pay.pesapal.com/v3/api";
 const LIVE_REDIRECT_HOSTS = new Set(["pay.pesapal.com"]);
-const SANDBOX_REDIRECT_HOSTS = new Set(["cybqa.pesapal.com", "demo.pesapal.com"]);
 
 let cachedToken: { value: string; expiresAt: number } | null = null;
 let tokenRequest: Promise<string> | null = null;
@@ -31,11 +29,9 @@ function isPendingPaymentResponse(value: unknown) {
 function getCredentials() {
   const consumerKey = process.env.PESAPAL_CONSUMER_KEY;
   const consumerSecret = process.env.PESAPAL_CONSUMER_SECRET;
-  const environment = process.env.PESAPAL_ENVIRONMENT;
   const ipnId = process.env.PESAPAL_IPN_ID;
   if (
-    (environment !== "sandbox" && environment !== "live")
-    || !consumerKey
+    !consumerKey
     || consumerKey === "replace-me"
     || !consumerSecret
     || consumerSecret === "replace-me"
@@ -45,10 +41,6 @@ function getCredentials() {
     return null;
   }
   return { consumerKey, consumerSecret, ipnId };
-}
-
-function getApiBaseUrl() {
-  return process.env.PESAPAL_ENVIRONMENT === "live" ? LIVE_API : SANDBOX_API;
 }
 
 export function pesapalIsConfigured() {
@@ -71,7 +63,7 @@ async function requestToken() {
   const credentials = getCredentials();
   if (!credentials) throw new PesapalRequestError("Pesapal configuration is incomplete.");
 
-  const response = await fetch(`${getApiBaseUrl()}/Auth/RequestToken`, {
+  const response = await fetch(`${LIVE_API}/Auth/RequestToken`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
@@ -105,7 +97,7 @@ async function pesapalRequest(
   options: { allowPendingPayment?: boolean } = {},
 ) {
   const token = await getToken();
-  const response = await fetch(`${getApiBaseUrl()}/${path}`, {
+  const response = await fetch(`${LIVE_API}/${path}`, {
     ...init,
     headers: {
       Accept: "application/json",
@@ -132,10 +124,7 @@ export function isAllowedPesapalRedirect(value: unknown) {
   if (typeof value !== "string") return false;
   try {
     const url = new URL(value);
-    const environment = process.env.PESAPAL_ENVIRONMENT;
-    if (environment !== "sandbox" && environment !== "live") return false;
-    const allowedHosts = environment === "sandbox" ? SANDBOX_REDIRECT_HOSTS : LIVE_REDIRECT_HOSTS;
-    return url.protocol === "https:" && allowedHosts.has(url.hostname);
+    return url.protocol === "https:" && LIVE_REDIRECT_HOSTS.has(url.hostname);
   } catch {
     return false;
   }

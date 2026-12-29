@@ -3,17 +3,18 @@
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { getApiData, getApiErrorMessage } from "@/lib/api/client";
+import { useToast, useToastOnMessage } from "@/components/ui/toast-provider";
 
 export default function ChangePasswordPage() {
   const router = useRouter();
+  const showToast = useToast();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  useToastOnMessage(error, "error");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setNotice("");
     const form = new FormData(event.currentTarget);
     const password = String(form.get("password") || "");
     const confirmation = String(form.get("confirmation") || "");
@@ -33,7 +34,7 @@ export default function ChangePasswordPage() {
         setError(getApiErrorMessage(result, "The password could not be changed."));
         return;
       }
-      setNotice("Your password has been updated.");
+      showToast("Your password has been updated.");
       const payload = getApiData(result);
       router.replace(
         payload && typeof payload === "object" && "redirectTo" in payload && typeof payload.redirectTo === "string"
@@ -61,8 +62,6 @@ export default function ChangePasswordPage() {
           <label className="block text-sm font-bold">Confirm new password
             <input name="confirmation" type="password" required minLength={10} autoComplete="new-password" className="mt-2 w-full rounded-md border border-[#E4E4E1] px-3 py-2.5" />
           </label>
-          {error && <p role="alert" className="rounded-md bg-[#FFF1F0] px-3 py-2 text-sm text-[#B42318]">{error}</p>}
-          {notice && <p role="status" aria-live="polite" className="rounded-md bg-[#EAF5EE] px-3 py-2 text-sm text-[#187A45]">{notice}</p>}
           <button type="submit" disabled={submitting} className="w-full rounded-md bg-[#E87524] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-60">{submitting ? "Updating..." : "Update password"}</button>
         </form>
       </section>

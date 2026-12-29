@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 export function EventStatusControls({
   eventId,
@@ -14,6 +15,8 @@ export function EventStatusControls({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  useToastOnMessage(error, "error");
+  useToastOnMessage(message);
 
   async function changeStatus(action: "activate" | "suspend") {
     if (action === "suspend" && !window.confirm("Suspend this event and stop new ticket sales?")) return;
@@ -75,8 +78,6 @@ export function EventStatusControls({
             : "This event is not accepting new sales."}
         </span>
       )}
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {message && <p role="status" className="text-sm text-[#187A45]">{message}</p>}
     </div>
   );
 }

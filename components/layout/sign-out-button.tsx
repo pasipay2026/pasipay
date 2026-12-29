@@ -2,11 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
+import { clearOfflineAccountData } from "@/lib/pwa/offline-data";
 
 export default function SignOutButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useToastOnMessage(error, "error");
 
   async function signOut() {
     setBusy(true);
@@ -18,6 +21,7 @@ export default function SignOutButton() {
         setBusy(false);
         return;
       }
+      clearOfflineAccountData();
       router.replace("/auth/sign-in");
       router.refresh();
     } catch {
@@ -36,7 +40,6 @@ export default function SignOutButton() {
       >
         {busy ? "Signing out..." : "Sign out"}
       </button>
-      {error && <span className="text-xs text-[#B42318]" role="alert">{error}</span>}
     </span>
   );
 }

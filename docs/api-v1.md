@@ -2,7 +2,7 @@
 
 Route handlers live under `/api/v1`. Successful responses use `{ "data": ... }`; errors use `{ "error": { "code": "...", "message": "..." } }`. Responses are not cached. List endpoints accept `limit` and `offset` (default 25, maximum 100; public events maximum 50) and return pagination metadata.
 
-**Current integration:** Pesapal supports sandbox and live checkout modes; production credentials and the live IPN must be configured before live checkout is ready. Paid attendees retrieve and save QR tickets from the order page. Organizer payouts are manual after the event and Pesapal settlement, with two distinct Chief Admin actions. The app targets Cloudflare Workers/OpenNext and retains Supabase.
+**Current integration:** Pesapal uses its live API exclusively; live credentials and the registered production IPN must be configured before checkout is available. Paid attendees retrieve and save QR tickets from the order page. Organizer payouts are manual after the event and Pesapal settlement, with two distinct Chief Admin actions. The app targets Cloudflare Workers/OpenNext and retains Supabase.
 
 All authenticated routes enforce the signed-in profile role and active status on the server. Database RLS/RPC checks remain in force. Ticket and finance APIs omit buyer phone numbers, security codes, ticket codes, and provider callback payloads unless strictly required.
 
@@ -29,7 +29,7 @@ These handlers use the same success/error envelope and database-backed rate limi
 | `POST /public/ticket-replacements` | Disabled; ticket replacement is unavailable until a Pesapal-based flow is implemented |
 | `POST /public/security-code/recovery` | Retired; returns HTTP 410 because no recovery message provider is enabled |
 
-PasiPay commission remains 7%. Buyer-borne processing fees are blocked until Pesapal pricing is configured; Organizer-borne fees are reconciled against actual Pesapal settlement. Set `PESAPAL_ENVIRONMENT=sandbox` for testing or `live` with live credentials and a production IPN. Sandbox and live API hosts and checkout redirect hosts are selected strictly by this setting.
+PasiPay commission remains 7%. For events configured as buyer-borne, the Pesapal processing fee is 3.5% of the final amount paid: it is grossed up from the ticket subtotal, rounded to the nearest UGX, and added to checkout. Organizer-borne fees are reconciled against the actual Pesapal settlement and deducted from the Organizer payout; buyer-borne settlement fees are recorded but are not deducted from that payout. All environments use Pesapal's live API and accept redirects only from its live checkout host. Do not run manual checkouts in development or staging; use mocked payment responses for testing.
 
 Tickets and QR codes are available from the paid order page. Attendees can print them to PDF or take screenshots for entry. The QR contains a high-entropy ticket code (never an attendee PIN); check-in authorization and one-time ticket consumption are enforced by the server/database.
 
@@ -58,26 +58,27 @@ Usher access is requested during sign-up using the Organizer's ID. Organizers re
 
 | Method and path | Behavior |
 |---|---|
-| `POST /usher/check-ins` | QR scan submissions include ticket code, event ID, and `method: "qr"`; checks assignment and atomically consumes a valid ticket. No attendee PIN is requested for QR check-in |
+| `POST /usher/check-ins` | QR scans and manual checks are available from midnight on the event date in Kampala time; earlier attempts return a friendly message without ticket details or check-in |
 | `GET /usher/events/:eventId/check-ins` | Paginated successful check-ins for assigned events |
 | `POST /usher/password/change` | Change the signed-in active Usher's password |
 
 Legacy provider and ticket-replacement routes are blocked. QR verification is performed by the `check_ticket_qr` database function and is restricted to active Ushers assigned to the event.
 
-The attendee PWA service worker caches static assets only. It never stores order pages, buyer details, or ticket QR data for offline use. Attendees should save or screenshot tickets while online.
+The attendee PWA caches only its offline app shell and static assets in the service worker. On the signed-in device, it separately saves the profile, My Tickets list, and ticket QR details opened from My Tickets in browser storage for offline viewing. These copies can be stale, cannot be used to confirm a current payment or check-in status, and are cleared after a successful sign-out or when another account is used on the device. Private HTML and API responses are not cached.
 
 ## Admin and Chief Admin
 
 | Method and path | Behavior |
 |---|---|
-| `GET /admin/dashboard` | Platform event counts and ledger totals |
+| `GET /admin/dashboard` | Operational counts and cumulative Organizer earnings after recorded fees, plus PasiPay's net commission and replacement-fee revenue |
 | `GET /admin/organizers` | Organizer identity/status and minimal KYC status (no phone, bank, or document data) |
 | `GET /admin/events`, `GET /admin/events/:id` | Read-only event and aggregate ticket/check-in data |
 | `GET /admin/transactions`, `GET /admin/tickets` | Read-only, paginated finance/ticket records with sensitive fields omitted |
 | `GET, PATCH /admin/notifications` | List alerts; resolve an alert through an audited database operation |
 | `GET /admin/audit-logs` | Paginated audit history |
-| `GET, POST /chief-admin/admins` | Read Admins; create an Admin invitation and assign the role atomically. `POST` returns an invitation URL for secure manual delivery; it does not email the link |
-| `PATCH /chief-admin/admins/:id` | Change an existing Admin role (`admin` or `organizer`) and account status through an audited database operation |
+| `GET /chief-admin/admins` | Read administrative accounts |
+| `POST /chief-admin/admins` | Assign or change a registered account's role to `admin` or `chief_admin`; status and sign-in details are unchanged |
+| `DELETE /chief-admin/admins/:id` | Restore an Admin account to its previously recorded non-admin role |
 | `GET /chief-admin/organizers/:id/kyc-files` | Issue private document review URLs valid for five minutes and audit each view |
 | `PATCH /chief-admin/organizers/:id/kyc` | Approve after required identity-document checks; reject or suspend with a reason |
 | `GET, PATCH /chief-admin/organizers/:id/payout-destination` | Audit-log access to pending payout details for review; separately approve or reject the destination |
@@ -88,12 +89,11 @@ The attendee PWA service worker caches static assets only. It never stores order
 
 ## Scheduled operations
 
-These server-only POST routes require `Authorization: Bearer <CRON_SECRET>`. The Cloudflare cron worker runs maintenance and EFRIS processing every five minutes:
+These server-only POST routes require `Authorization: Bearer <CRON_SECRET>`. The Cloudflare cron worker runs maintenance every five minutes:
 
 | Method and path | Behavior |
 |---|---|
 | `POST /operations/maintenance` | Purge expired KYC objects/metadata and expire 15-minute reservations |
-| `POST /operations/efris-invoices` | Submit commission-only invoice outbox records to the configured EFRIS adapter and retry failures |
 
 ## Provider callbacks
 
@@ -101,4 +101,4 @@ These server-only POST routes require `Authorization: Bearer <CRON_SECRET>`. The
 
 ## Runtime configuration
 
-The database-backed rate limiter, Pesapal callbacks, and scheduled jobs require server-only `SUPABASE_SERVICE_ROLE_KEY`, environment-matched Pesapal credentials/IPN ID, and `CRON_SECRET`. Use sandbox credentials and IPN for testing; production requires `PESAPAL_ENVIRONMENT=live`, live credentials, and a production IPN URL. Pesapal refunds additionally require `PESAPAL_REFUND_USERNAME`. KYC encryption requires `PAYOUT_ENCRYPTION_KEY` containing a base64-encoded 32-byte key. EFRIS submission requires the approved `EFRIS_ADAPTER_URL` and `EFRIS_ADAPTER_TOKEN`; this adapter receives PasiPay's commission only. `NEXT_PUBLIC_SITE_URL` must be the canonical origin used for invitation links. Never expose service-role keys, provider secrets, encryption keys, or signed KYC URLs in browser code or commit them.
+The database-backed rate limiter, Pesapal callbacks, and scheduled jobs require server-only `SUPABASE_SERVICE_ROLE_KEY`, live Pesapal consumer credentials, the registered production IPN ID, and `CRON_SECRET`. Pesapal refunds additionally require `PESAPAL_REFUND_USERNAME`. KYC encryption requires `PAYOUT_ENCRYPTION_KEY` containing a base64-encoded 32-byte key. `NEXT_PUBLIC_SITE_URL` must be the canonical origin used for invitation links. Never expose service-role keys, provider secrets, encryption keys, or signed KYC URLs in browser code or commit them.

@@ -3,6 +3,7 @@
 import { Copy, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 type Assignment = {
   id: string;
@@ -70,6 +71,8 @@ export default function OrganizerUsherManagement() {
   const [organizerCode, setOrganizerCode] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastOnMessage(error, "error");
+  useToastOnMessage(notice);
 
   async function loadAssignments(signal?: AbortSignal) {
     const response = await fetch("/api/v1/organizer/ushers", {
@@ -142,9 +145,6 @@ export default function OrganizerUsherManagement() {
 
   return (
     <div className="space-y-5">
-      {error && <p className="rounded-lg border border-[#F2B8B5] bg-[#FFF1F0] p-3 text-sm text-[#B42318]" role="alert">{error}</p>}
-      {notice && <p className="rounded-lg bg-[#EAF5EE] p-3 text-sm text-[#187A45]" role="status">{notice}</p>}
-
       <section className="details-card">
         <div className="flex items-start gap-3">
           <ShieldCheck className="mt-1 h-5 w-5 shrink-0 text-[#C95712]" aria-hidden="true" />

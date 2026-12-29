@@ -20,7 +20,6 @@ import {
   normalizePayoutDestination,
 } from "@/services/payments/payout-validation";
 import { PASIPAY_COMMISSION_PERCENT } from "@/services/payments/fee-policy";
-import { efrisAdapterIsConfigured, submitCommissionInvoice } from "@/services/efris/adapter";
 import {
   getPesapalTransactionStatus,
   parsePesapalStatus,
@@ -396,90 +395,6 @@ async function dispatch(request: Request, method: string) {
       });
     }
 
-    if (key === "/operations/efris-invoices") {
-      if (!matchesConfiguredSecret(request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? null, process.env.CRON_SECRET)) {
-        return apiError("INVALID_CRON_SECRET", "The scheduled job authorization is invalid.", 401);
-      }
-      if (!efrisAdapterIsConfigured()) {
-        return unavailable("The approved EFRIS invoice adapter is not configured.");
-      }
-      const admin = createAdminClient();
-      if (!admin) return unavailable("Server-side EFRIS processing is not configured.");
-      const now = new Date();
-      const staleProcessing = new Date(now.getTime() - 5 * 60 * 1000).toISOString();
-      const { data: invoices, error: invoiceError } = await admin
-        .from("efris_commission_invoices")
-        .select("id, order_reference, seller_legal_name, commission_amount_ugx, status, attempt_count")
-        .lt("attempt_count", 10)
-        .or(`status.in.(pending,failed),and(status.eq.processing,updated_at.lt.${staleProcessing})`)
-        .or(`next_attempt_at.is.null,next_attempt_at.lte.${now.toISOString()}`)
-        .order("created_at", { ascending: true })
-        .limit(20);
-      if (invoiceError) return apiError("EFRIS_OUTBOX_UNAVAILABLE", "Commission invoices could not be loaded.", 503);
-      let submitted = 0;
-      let failed = 0;
-      for (const invoice of invoices ?? []) {
-        const attemptCount = invoice.attempt_count + 1;
-        const { data: claim, error: claimError } = await admin
-          .from("efris_commission_invoices")
-          .update({ status: "processing", attempt_count: attemptCount, updated_at: now.toISOString() })
-          .eq("id", invoice.id)
-          .eq("attempt_count", invoice.attempt_count)
-          .eq("status", invoice.status)
-          .select("id")
-          .maybeSingle();
-        if (claimError) return apiError("EFRIS_CLAIM_FAILED", "An invoice could not be claimed for submission.", 503);
-        if (!claim) continue;
-        try {
-          const efrisReference = await submitCommissionInvoice({
-            invoiceId: invoice.id,
-            orderReference: invoice.order_reference,
-            sellerLegalName: invoice.seller_legal_name,
-            commissionAmountUgx: invoice.commission_amount_ugx,
-          });
-          const { error: updateError } = await admin
-            .from("efris_commission_invoices")
-            .update({
-              status: "submitted",
-              efris_reference: efrisReference,
-              failure_code: null,
-              next_attempt_at: null,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", invoice.id);
-          if (updateError) return apiError("EFRIS_UPDATE_FAILED", "An accepted commission invoice could not be recorded.", 503);
-          submitted += 1;
-        } catch {
-          const willRetry = attemptCount < 10;
-          const delayMinutes = Math.min(24 * 60, 2 ** attemptCount);
-          const { error: retryError } = await admin
-            .from("efris_commission_invoices")
-            .update({
-              status: "failed",
-              failure_code: "adapter_submission_failed",
-              next_attempt_at: willRetry
-                ? new Date(now.getTime() + delayMinutes * 60 * 1000).toISOString()
-                : null,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", invoice.id);
-          if (retryError) return apiError("EFRIS_RETRY_UPDATE_FAILED", "A failed invoice attempt could not be recorded.", 503);
-          if (!willRetry) {
-            const { error: alertError } = await admin.from("system_notifications").upsert({
-              severity: "critical",
-              category: "efris_invoice_failure",
-              dedupe_key: `efris-invoice-failed:${invoice.id}`,
-              message: `Commission invoice ${invoice.id} failed after ten attempts.`,
-              status: "open",
-            }, { onConflict: "dedupe_key" });
-            if (alertError) return apiError("EFRIS_ALERT_FAILED", "The final invoice failure could not be alerted.", 503);
-          }
-          failed += 1;
-        }
-      }
-      return apiSuccess({ submitted, failed, attempted: (invoices ?? []).length });
-    }
-
   }
 
   const globalLimit = await enforceRateLimit(request, "api-v1-global", 600, 60);
@@ -576,7 +491,6 @@ async function dispatch(request: Request, method: string) {
       if (message.includes("insufficient_capacity")) return apiError("INSUFFICIENT_CAPACITY", "Not enough tickets are available at the requested quantity.", 409);
       if (message.includes("event_not_active")) return apiError("EVENT_NOT_ACTIVE", "This event is not available for purchase.", 409);
       if (message.includes("event_payout_not_verified")) return apiError("PAYOUT_NOT_VERIFIED", "This event cannot accept live payments until payout verification is complete.", 409);
-      if (message.includes("pesapal_buyer_processing_fee_unconfigured")) return apiError("BUYER_FEE_UNAVAILABLE", "Checkout is temporarily unavailable for this event because Pesapal's buyer processing fee has not been configured.", 409);
       if (message.includes("idempotency_key_reused")) return apiError("IDEMPOTENCY_KEY_REUSED", "This checkout request was already submitted with different details.", 409);
       return apiError(
         "ORDER_CREATE_FAILED",
@@ -654,7 +568,7 @@ async function dispatch(request: Request, method: string) {
     const limited = await enforceRateLimit(request, "guest-payment", 5, 900);
     if (limited) return limited;
     if (!pesapalIsConfigured()) {
-      return unavailable("Pesapal sandbox credentials and registered IPN ID are not configured.");
+      return unavailable("Pesapal live credentials and registered production IPN are not configured.");
     }
     const orderId = path[2];
     if (!isUuid(orderId)) return apiError("INVALID_ORDER_ID", "The order ID is invalid.", 400);
@@ -1609,6 +1523,9 @@ async function dispatch(request: Request, method: string) {
       if (!data?.length) return apiError("CHECK_IN_UNAVAILABLE", "QR ticket verification returned no result.", 503);
       const check = data[0];
       if (check.result === "unauthorized") return apiError("EVENT_NOT_ASSIGNED", "You are not assigned to check tickets for this event.", 403);
+      if (check.result === "event_not_started") {
+        return apiSuccess({ result: "event_not_started" });
+      }
       return apiSuccess({
         ticket_id: check.ticket_id,
         event_id: check.event_id,
@@ -1641,6 +1558,9 @@ async function dispatch(request: Request, method: string) {
       return apiSuccess({ security_code_matches: false, result: "not_found" });
     }
     if (check.result === "unauthorized") return apiError("EVENT_NOT_ASSIGNED", "You are not assigned to check tickets for this event.", 403);
+    if (check.result === "event_not_started") {
+      return apiSuccess({ result: "event_not_started" });
+    }
     return apiSuccess({
       ticket_id: check.ticket_id,
       event_id: check.event_id,
@@ -1945,32 +1865,40 @@ async function dispatch(request: Request, method: string) {
     const auth = await requireUser(chiefRoles);
     if (!auth.ok) return auth.response;
     const parsed = await readJsonObject(request);
-    if (!parsed.ok || typeof parsed.value.email !== "string") {
-      return apiError("INVALID_ADMIN_PROMOTION", "Provide the email address of a registered account.", 400);
+    if (!parsed.ok || typeof parsed.value.email !== "string"
+      || (parsed.value.role !== "admin" && parsed.value.role !== "chief_admin")) {
+      return apiError("INVALID_ADMIN_ROLE", "Provide a registered email address and an Admin or Chief Admin role.", 400);
     }
     const email = parsed.value.email.trim().toLowerCase();
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return apiError("INVALID_ADMIN_PROMOTION", "Provide a valid registered email address.", 400);
+      return apiError("INVALID_ADMIN_ROLE", "Provide a valid registered email address.", 400);
     }
-    const limited = await enforceRateLimit(request, "admin-role-promotions", 10, 3600, auth.context.user.id);
+    const limited = await enforceRateLimit(request, "admin-role-assignments", 10, 3600, auth.context.user.id);
     if (limited) return limited;
-    const { data: promotedId, error } = await auth.context.supabase.rpc("promote_registered_admin", {
+    const { data: accountId, error } = await auth.context.supabase.rpc("assign_registered_admin_role", {
       p_email: email,
+      p_role: parsed.value.role,
       p_request_id: requestId(request),
     });
     if (error) {
-      if (error.message === "registered account not found") {
+      if (error.message.includes("registered account not found")) {
         return apiError("REGISTERED_ACCOUNT_NOT_FOUND", "No registered account was found for that email address.", 404);
       }
-      if (error.message === "account is already an Admin" || error.message === "account is already a Chief Admin") {
-        return apiError("ACCOUNT_ALREADY_HAS_ADMIN_ROLE", error.message, 409);
+      if (error.message.includes("account already has requested role")) {
+        return apiError("ACCOUNT_ALREADY_HAS_ADMIN_ROLE", "That account already has the selected role.", 409);
       }
-      if (error.message === "cannot promote own account") {
-        return apiError("CANNOT_PROMOTE_SELF", "A Chief Admin cannot promote their own account.", 409);
+      if (error.message.includes("cannot change own account")) {
+        return apiError("CANNOT_CHANGE_OWN_ROLE", "A Chief Admin cannot change their own role.", 409);
       }
-      return apiError("ADMIN_PROMOTION_FAILED", "The registered account could not be promoted to Admin.", 409);
+      if (error.message.includes("active account required for Chief Admin")) {
+        return apiError("CHIEF_ADMIN_ACCOUNT_INACTIVE", "Only an active account can be assigned the Chief Admin role.", 409);
+      }
+      if (error.message.includes("at least two active Chief Admin accounts must remain")) {
+        return apiError("MINIMUM_CHIEF_ADMINS_REQUIRED", "At least two active Chief Admin accounts must remain for two-person payout approval.", 409);
+      }
+      return apiError("ADMIN_ROLE_ASSIGNMENT_FAILED", "The account role could not be changed.", 409);
     }
-    return apiSuccess({ id: promotedId, role: "admin" });
+    return apiSuccess({ id: accountId, role: parsed.value.role });
   }
 
   if (method === "GET" && key === "/chief-admin/event-payouts") {
@@ -2526,7 +2454,6 @@ export async function GET(request: Request) {
   const path = new URL(request.url).pathname;
   if ([
     "/api/v1/operations/maintenance",
-    "/api/v1/operations/efris-invoices",
   ].includes(path)) {
     return dispatch(request, "POST");
   }

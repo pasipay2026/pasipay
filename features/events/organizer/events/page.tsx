@@ -53,6 +53,7 @@ export default async function OrganizerEventsPage({
   const { data: eventsData, error: eventsError, count } = await supabase
     .from("events")
     .select("id, name, starts_at, ends_at, venue, status, banner_image_url", { count: "exact" })
+    .order("status", { ascending: true })
     .order("starts_at", { ascending: true })
     .order("id", { ascending: true })
     .range(offset, offset + PAGE_SIZE - 1);

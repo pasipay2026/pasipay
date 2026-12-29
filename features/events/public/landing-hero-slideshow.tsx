@@ -8,23 +8,23 @@ import { useEffect, useState } from "react";
 const slides = [
   {
     eyebrow: "Uganda event ticketing",
-    title: "Set up events. Sell tickets. Welcome guests.",
+    title: "Discover events. Make a day of it.",
     description:
-      "PasiPay helps organizers set up events and configure ticket types, while attendees browse, book, and keep tickets in one account.",
+      "Explore upcoming events, book securely, and keep your tickets together in one place.",
     image: "/images/modern-music-festival-background.webp",
   },
   {
-    eyebrow: "Made for live events",
-    title: "Bring your next event to life.",
+    eyebrow: "For event organizers",
+    title: "Make your next event memorable.",
     description:
-      "Create an event page, configure ticket types, and give attendees a simple way to find and book their next experience.",
+      "Build your event page, set up ticket types, and welcome your guests with PasiPay.",
     image: "/images/concert-crowd.webp",
   },
   {
-    eyebrow: "Easy attendee checkout",
-    title: "Great events start with an easy booking.",
+    eyebrow: "Ready for event day",
+    title: "Your ticket, ready when you are.",
     description:
-      "Attendees can explore public events, book securely, and return to their account to view and save tickets.",
+      "Book securely, then keep your QR ticket close for a smooth arrival at the entrance.",
     image: "/images/festival-crowd.webp",
   },
 ] as const;

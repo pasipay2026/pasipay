@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CalendarClock, Check, X } from "lucide-react";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { getApiErrorMessage } from "@/lib/api/client";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 type ReviewRequest = {
   id: string;
@@ -58,6 +59,8 @@ export default function EventPostponementsPage({ compact = false }: { compact?: 
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastOnMessage(error, "error");
+  useToastOnMessage(notice);
 
   async function loadRequests(signal?: AbortSignal) {
     const response = await fetch("/api/v1/admin/event-postponements", {
@@ -124,8 +127,6 @@ export default function EventPostponementsPage({ compact = false }: { compact?: 
           </p>
         </header>
       )}
-      {error && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
-      {notice && <p className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">{notice}</p>}
       {loading ? (
         <LoadingSpinner label="Loading postponement requests" size="sm" />
       ) : requests.length === 0 ? (

@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useToastOnMessage } from "@/components/ui/toast-provider";
 
 export function KycSubmissionForm() {
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
   const [legalName, setLegalName] = useState("");
   const [entityType, setEntityType] = useState<"individual" | "registered_business">("individual");
+  useToastOnMessage(message, status === "error" ? "error" : "success");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,11 +121,6 @@ export function KycSubmissionForm() {
       >
         {status === "submitting" ? "Submitting securely…" : "Submit KYC"}
       </button>
-      {message && (
-        <p role={status === "error" ? "alert" : "status"} className="text-sm leading-6 text-[#5A5A5A]">
-          {message}
-        </p>
-      )}
     </form>
   );
 }
