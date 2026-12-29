@@ -10210,17 +10210,6 @@ dd { margin: 0; font-weight: 750; }
   }
 }
 
-.offline-cache-notice {
-  margin: 12px 0;
-  padding: 11px 14px;
-  border: 1px solid #f2d2b4;
-  border-radius: 10px;
-  background: #fff8f1;
-  color: #75400e;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
 .offline-events-notice {
   margin: 18px 0 0;
   padding: 13px 16px;
