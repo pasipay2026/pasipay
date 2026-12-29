@@ -9,7 +9,7 @@ PasiPay is an Uganda-focused event-ticketing product operated by PasiTechnologie
 - **Hosting:** Cloudflare Workers through OpenNext.
 - **Payments:** Pesapal live API only; use mocked payment responses for development and staging.
 - **Ticket delivery and entry:** Ticket details and QR codes are available on the order page for download/printing or screenshots. QR check-in is restricted to assigned Ushers.
-- **Attendee PWA:** Installable and responsive; the service worker caches only static files and an offline shell. Signed-in profile, My Tickets, and previously opened ticket QR details are saved in device-local storage for offline viewing and cleared on sign-out or account switch. These saved copies may be stale and do not confirm live payment or check-in status.
+- **Attendee PWA:** Installable and responsive; the service worker caches only static files and an offline shell. Install and update prompts are modal, mutually exclusive, and snoozed for 10 minutes after dismissal. Signed-in profile, My Tickets, and previously opened ticket QR details are saved in device-local storage for offline viewing and cleared on sign-out or account switch. These saved copies may be stale and do not confirm live payment or check-in status.
 - **Organizer payouts:** PasiPay receives Pesapal settlement, then records manual Organizer payouts after the event. A second active Chief Admin must authorize each payout.
 - **Platform commission:** 7% of ticket face value.
 

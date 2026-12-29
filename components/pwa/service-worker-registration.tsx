@@ -1,6 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  getNextPwaPrompt,
+  getNextPwaPromptTime,
+  snoozePwaPrompt,
+  type PwaPromptKind,
+  type PwaPromptSnoozes,
+} from "@/lib/pwa/prompt-snooze";
+
+const snoozeStorageKeys: Record<PwaPromptKind, string> = {
+  install: "pasipay:pwa:install-snoozed-until",
+  update: "pasipay:pwa:update-snoozed-until",
+};
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -13,9 +25,25 @@ export default function ServiceWorkerRegistration() {
   const [installInstructions, setInstallInstructions] = useState(false);
   const [iosInstall, setIosInstall] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
+  const [activePrompt, setActivePrompt] = useState<PwaPromptKind | null>(null);
+  const [snoozes, setSnoozes] = useState<PwaPromptSnoozes>({ install: 0, update: 0 });
+  const [snoozesLoaded, setSnoozesLoaded] = useState(false);
   const updateDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
+    try {
+      const installUntil = Number(localStorage.getItem(snoozeStorageKeys.install) || 0);
+      const updateUntil = Number(localStorage.getItem(snoozeStorageKeys.update) || 0);
+      setSnoozes({
+        install: Number.isFinite(installUntil) ? installUntil : 0,
+        update: Number.isFinite(updateUntil) ? updateUntil : 0,
+      });
+    } catch (error) {
+      console.error("PasiPay could not read update prompt preferences.", error);
+    } finally {
+      setSnoozesLoaded(true);
+    }
+
     const updateNetworkStatus = () => setOffline(!navigator.onLine);
     const handleInstallPrompt = (event: Event) => {
       event.preventDefault();
@@ -25,6 +53,7 @@ export default function ServiceWorkerRegistration() {
       setInstallPrompt(null);
       setIosInstall(false);
       setInstallInstructions(false);
+      setActivePrompt((current) => current === "install" ? null : current);
     };
     const handleOfflineNavigation = (event: MouseEvent) => {
       if (navigator.onLine || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
@@ -105,9 +134,40 @@ export default function ServiceWorkerRegistration() {
   useEffect(() => {
     const dialog = updateDialogRef.current;
     if (!dialog) return;
-    if (updateAvailable && !dialog.open) dialog.showModal();
-    if (!updateAvailable && dialog.open) dialog.close();
-  }, [updateAvailable]);
+    if (activePrompt && !dialog.open) dialog.showModal();
+    if (!activePrompt && dialog.open) dialog.close();
+  }, [activePrompt]);
+
+  useEffect(() => {
+    if (!snoozesLoaded) return;
+
+    const installAvailable = Boolean(installPrompt || iosInstall);
+    const activeAvailable = activePrompt === "update"
+      ? updateAvailable
+      : activePrompt === "install"
+        ? installAvailable
+        : false;
+    if (activePrompt && !activeAvailable) {
+      setActivePrompt(null);
+      return;
+    }
+    if (activePrompt) return;
+
+    const prompt = getNextPwaPrompt(updateAvailable, installAvailable, snoozes, Date.now());
+    if (prompt) {
+      setInstallInstructions(false);
+      setActivePrompt(prompt);
+      return;
+    }
+
+    const nextPromptTime = getNextPwaPromptTime(updateAvailable, installAvailable, snoozes, Date.now());
+    if (nextPromptTime === null) return;
+    const timer = window.setTimeout(
+      () => setSnoozes((current) => ({ ...current })),
+      Math.max(0, nextPromptTime - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [activePrompt, installPrompt, iosInstall, snoozes, snoozesLoaded, updateAvailable]);
 
   async function installApp() {
     if (!installPrompt) {
@@ -117,11 +177,24 @@ export default function ServiceWorkerRegistration() {
     try {
       await installPrompt.prompt();
       await installPrompt.userChoice;
+      setInstallPrompt(null);
+      setActivePrompt(null);
     } catch (error) {
       console.error("PasiPay could not open the browser install prompt.", error);
-    } finally {
-      setInstallPrompt(null);
     }
+  }
+
+  function dismissActivePrompt() {
+    if (!activePrompt) return;
+    const nextSnoozes = snoozePwaPrompt(snoozes, activePrompt, Date.now());
+    try {
+      localStorage.setItem(snoozeStorageKeys[activePrompt], String(nextSnoozes[activePrompt]));
+    } catch (error) {
+      console.error("PasiPay could not save the prompt reminder preference.", error);
+    }
+    setSnoozes(nextSnoozes);
+    setInstallInstructions(false);
+    setActivePrompt(null);
   }
 
   async function updateApp() {
@@ -141,51 +214,75 @@ export default function ServiceWorkerRegistration() {
 
   return (
     <>
-      {(offline || installPrompt || iosInstall) && (
+      {offline && (
         <aside className="pwa-status" aria-live="polite">
-          {offline && (
-            <p>
-              You're offline. Previously saved profile and ticket information is available on this device; payments and account changes need internet.
-            </p>
-          )}
-          {(installPrompt || iosInstall) && (
-            <button type="button" className="pwa-status-action" onClick={() => void installApp()}>
-              Install PasiPay
-            </button>
-          )}
-          {installInstructions && (
-            <p>To install, open your browser menu and choose "Add to Home Screen" or "Install app".</p>
-          )}
+          <p>
+            You're offline. Previously saved profile and ticket information is available on this device; payments and account changes need internet.
+          </p>
         </aside>
       )}
-      {updateAvailable && (
-        <dialog
-          ref={updateDialogRef}
-          className="pwa-update-dialog"
-          aria-labelledby="pwa-update-title"
-          aria-describedby="pwa-update-description"
-          onCancel={() => setUpdateAvailable(false)}
-          onClose={() => setUpdateAvailable(false)}
-        >
-          <p className="eyebrow">PasiPay update</p>
-          <h2 id="pwa-update-title">A new version is ready</h2>
-          <p id="pwa-update-description">
-            Update now to use the latest version of PasiPay. The page will reload after updating.
-          </p>
-          <div className="pwa-update-actions">
-            <button
-              type="button"
-              className="pwa-update-later"
-              onClick={() => setUpdateAvailable(false)}
-            >
-              Later
-            </button>
-            <button type="button" className="pwa-status-action" onClick={() => void updateApp()}>
-              Update now
-            </button>
-          </div>
-        </dialog>
-      )}
+      <dialog
+        ref={updateDialogRef}
+        className="pwa-update-dialog"
+        aria-labelledby="pwa-update-title"
+        aria-describedby="pwa-update-description"
+        onCancel={(event) => {
+          event.preventDefault();
+          dismissActivePrompt();
+        }}
+        onClose={() => setActivePrompt(null)}
+      >
+        {activePrompt === "update" && (
+          <>
+            <p className="eyebrow">PasiPay update</p>
+            <h2 id="pwa-update-title">A new version is ready</h2>
+            <p id="pwa-update-description">
+              Update now to use the latest version of PasiPay. The page will reload after updating.
+            </p>
+            <div className="pwa-update-actions">
+              <button type="button" className="pwa-update-later" onClick={dismissActivePrompt}>
+                Later
+              </button>
+              <button type="button" className="pwa-status-action" onClick={() => void updateApp()}>
+                Update now
+              </button>
+            </div>
+          </>
+        )}
+        {activePrompt === "install" && (
+          <>
+            <p className="eyebrow">PasiPay app</p>
+            <h2 id="pwa-update-title">Install PasiPay</h2>
+            <p id="pwa-update-description">
+              {iosInstall
+                ? installInstructions
+                  ? 'In Safari, tap Share, then choose "Add to Home Screen".'
+                  : "Add PasiPay to your home screen for quick access to your tickets."
+                : "Install PasiPay for quick access to your events and tickets."}
+            </p>
+            <div className="pwa-update-actions">
+              <button type="button" className="pwa-update-later" onClick={dismissActivePrompt}>
+                Later
+              </button>
+              {iosInstall ? (
+                !installInstructions && (
+                  <button
+                    type="button"
+                    className="pwa-status-action"
+                    onClick={() => setInstallInstructions(true)}
+                  >
+                    Show install steps
+                  </button>
+                )
+              ) : (
+                <button type="button" className="pwa-status-action" onClick={() => void installApp()}>
+                  Install app
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </dialog>
     </>
   );
 }
