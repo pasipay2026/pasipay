@@ -26,6 +26,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     { href: "/admin/events", label: "Events", icon: "events" },
     { href: "/admin/activity", label: "Activity", icon: "activity" },
     { href: "/admin/monitoring", label: "Monitoring", icon: "monitoring" },
+    { href: "/admin/site-contacts", label: "Public contacts", icon: "settings" },
   ];
   const governanceLinks: AdminNavigationItem[] = [
     { href: "/admin/approvals", label: "Approvals & payouts", icon: "approvals" },

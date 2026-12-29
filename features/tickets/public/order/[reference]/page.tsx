@@ -72,6 +72,10 @@ function formatEventDate(value: string) {
   }).format(new Date(value));
 }
 
+function getTicketDisplayName(ticketType: string) {
+  return ticketType.replace(/\s*\badmission\b/gi, "").trim() || "Ticket";
+}
+
 export default function OrderStatusPage({ params }: OrderProps) {
   const { reference } = use(params);
   const [state, setState] = useState<PageState>({ kind: "loading" });
@@ -288,18 +292,31 @@ export default function OrderStatusPage({ params }: OrderProps) {
                 <div className="order-ticket-list">
                   {ticketData.tickets.map((ticket, index) => (
                     <article key={ticket.id} className="order-ticket-card">
-                      <img src={ticket.qr_code_data_url} alt={`QR code for ticket ${index + 1}`} className="order-ticket-qr" />
+                      <div className="order-ticket-qr-panel">
+                        <img src={ticket.qr_code_data_url} alt={`QR code for ticket ${index + 1}`} className="order-ticket-qr" />
+                        <p>Scan at the entrance</p>
+                      </div>
                       <div className="order-ticket-details">
-                        <p className="order-ticket-name">{ticket.ticket_type} · Ticket {index + 1}</p>
-                        <div className="order-ticket-identifiers">
-                          <div className="order-ticket-code">
-                            <span>Ticket ID</span>
-                            <code>{ticket.id}</code>
+                        <div className="order-ticket-head">
+                          <div>
+                            <p className="order-ticket-kicker">Ticket {index + 1} of {ticketData.tickets.length}</p>
+                            <h3 className="order-ticket-name">{getTicketDisplayName(ticket.ticket_type)}</h3>
                           </div>
-                          <div className="order-ticket-code">
-                            <span>Ticket code</span>
-                            <code>{ticket.ticket_code}</code>
-                          </div>
+                          <span className={`order-ticket-status${ticket.status === "active" ? " is-active" : " is-used"}`}>
+                            {ticket.status === "active" ? "Ready to scan" : "Already used"}
+                          </span>
+                        </div>
+                        <div className="order-ticket-code">
+                          <span>Ticket code</span>
+                          <code>{ticket.ticket_code}</code>
+                        </div>
+                        <div className="order-ticket-event">
+                          <strong>{ticketData.event.name}</strong>
+                          <p>
+                            {formatEventDate(ticketData.event.starts_at)}
+                            <span aria-hidden="true"> · </span>
+                            {ticketData.event.venue}
+                          </p>
                         </div>
                         <a
                           className="order-ticket-qr-download"
@@ -307,16 +324,8 @@ export default function OrderStatusPage({ params }: OrderProps) {
                           download={`pasipay-ticket-${index + 1}-qr.png`}
                         >
                           <Download aria-hidden="true" />
-                          Download QR (PNG)
+                          Download ticket QR
                         </a>
-                        <span className={`order-ticket-status${ticket.status === "active" ? " is-active" : " is-used"}`}>
-                          {ticket.status === "active" ? "Ready to scan" : "Already used"}
-                        </span>
-                        <p className="order-ticket-event">
-                          {ticketData.event.name} · {ticketData.event.venue}
-                          <br />
-                          {formatEventDate(ticketData.event.starts_at)}
-                        </p>
                       </div>
                     </article>
                   ))}

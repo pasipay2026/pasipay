@@ -103,7 +103,7 @@ export default async function AttendeeCheckoutPage({
             <span className="checkout-account-badge">Signed in as {user.name}</span>
           </div>
           <p className="checkout-seller-notice">
-            Seller: <strong>{event.seller_legal_name}</strong>. PasiPay, a product of PasiTechnologies Limited, provides ticketing software as the disclosed collection agent.
+            Seller: <strong>{event.seller_legal_name}</strong>. Mastad operates PasiPay, which provides ticketing software as the disclosed collection agent.
           </p>
           {tickets.length === 0 ? (
             <p className="mt-5">No active ticket types are currently available.</p>

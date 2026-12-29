@@ -14,6 +14,7 @@ export default async function ChiefAdminLayout({ children }: { children: ReactNo
     { href: "/admin", label: "Overview", icon: "dashboard" },
     { href: "/admin/approvals", label: "Approvals & payouts", icon: "approvals" },
     { href: "/admin/admins", label: "Admin accounts", icon: "admins" },
+    { href: "/admin/site-contacts", label: "Public contacts", icon: "settings" },
     { href: "/profile", label: "Profile", icon: "profile" },
     { href: "/", label: "Public site", icon: "public" },
   ];

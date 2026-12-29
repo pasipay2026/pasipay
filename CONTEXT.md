@@ -4,7 +4,7 @@ This file contains persistent project rules for AI agents and contributors. Read
 
 ## 1. Project overview
 
-PasiPay is an Uganda-focused event-ticketing software product developed and operated by **PasiTechnologies Limited**. Public attendees can browse and buy tickets without signing up. Signed-up users become Organizers by default. Organizers create and manage events, complete KYC verification, and register Ushers; Ushers validate tickets with QR scanning; Admins have read-only platform visibility; the Chief Admin manages Admin accounts and payout governance.
+PasiPay is an Uganda-focused event-ticketing software product operated by **Mastad**. Public attendees can browse events; the current checkout requires an account and sign-in. Signed-up users become Organizers by default. Organizers create and manage events, complete KYC verification, and register Ushers; Ushers validate tickets with QR scanning; Admins have read-only platform visibility; the Chief Admin manages Admin accounts and payout governance.
 
 PasiPay is exclusively an event-ticketing product. School administration and school-fee payments belong to SomaBridge and must not be added to PasiPay. Other products and verticals (including retail, fuel, and e-commerce) must also remain separate in code, database, and accounting.
 
@@ -110,7 +110,7 @@ Use these states deliberately for initial loads, refreshes, form submissions, an
 - Enforce role and ownership checks on the server and with Supabase RLS. Client-side route hiding is not authorization.
 - Public signup always assigns the Organizer role on the server. Never accept a requested role from an untrusted client.
 - Require Organizer KYC verification before event activation or payout processing.
-- Display the Organizer's legal name as disclosed seller on checkout and ticket receipts so PasiTechnologies Limited maintains disclosed-agent tax treatment under URA rules.
+- Display the Organizer's legal name as disclosed seller on checkout and ticket receipts so Mastad maintains disclosed-agent tax treatment under URA rules.
 - Restrict Ushers to assigned events and ticket checking. Do not expose buyer lists or organizer financial information to Ushers.
 - Admins are read-only for events, tickets, check-ins, and usher assignments. Chief Admin privileges are limited to the actions defined in `SPEC.md`.
 - Generate ticket IDs server-side with adequate randomness; enforce uniqueness in the database. Ticket checks must be atomic and one-time.
@@ -200,5 +200,5 @@ For a page-specific task:
 - Adding real payment or split-settlement behavior before provider details and authorization are confirmed.
 - Changing roles, fees, ticket replacement policy, check-in security rules, or admin permissions in contradiction to `SPEC.md`.
 - Adding school administration or school-fee payments to PasiPay; those belong to SomaBridge.
-- Adding other PasiTechnologies products or verticals beyond event ticketing into PasiPay.
+- Adding Mastad's other products or verticals beyond event ticketing into PasiPay.
 - Changing tests or test assertions to make a failing implementation appear successful.

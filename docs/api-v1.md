@@ -31,7 +31,7 @@ These handlers use the same success/error envelope and database-backed rate limi
 
 PasiPay commission remains 7%. For events configured as buyer-borne, the Pesapal processing fee is 3.5% of the final amount paid: it is grossed up from the ticket subtotal, rounded to the nearest UGX, and added to checkout. Organizer-borne fees are reconciled against the actual Pesapal settlement and deducted from the Organizer payout; buyer-borne settlement fees are recorded but are not deducted from that payout. All environments use Pesapal's live API and accept redirects only from its live checkout host. Do not run manual checkouts in development or staging; use mocked payment responses for testing.
 
-Tickets and QR codes are available from the paid order page. Attendees can print them to PDF or take screenshots for entry. The QR contains a high-entropy ticket code (never an attendee PIN); check-in authorization and one-time ticket consumption are enforced by the server/database.
+Tickets and QR codes are available from the paid order page. Attendees can print them to PDF or take screenshots for entry. New tickets use a 9-character random code displayed as `XXX-XXX-XXX`; the QR contains this same code, never an attendee PIN. Existing longer ticket codes remain accepted for previously saved QR tickets. Check-in authorization and one-time ticket consumption are enforced by the server/database.
 
 ## Organizer
 

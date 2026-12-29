@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { FooterContactIcons } from "@/components/layout/site-contact-links";
 
 export default function Footer() {
   return (
@@ -32,12 +33,14 @@ export default function Footer() {
           <h2>Account</h2>
           <Link href="/auth/sign-in">Log in</Link>
           <Link href="/auth/sign-up">Create an account</Link>
+          <Link href="/policies">Policies</Link>
         </nav>
 
       </div>
 
       <div className="footer-bottom">
         <p>© 2026 PasiPay. Prototype experience.</p>
+        <FooterContactIcons />
       </div>
     </footer>
   );

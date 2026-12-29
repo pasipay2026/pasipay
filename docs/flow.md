@@ -2,7 +2,7 @@
 
 ## Project context
 
-PasiPay is a Ugandan event-ticketing software product developed and operated by **PasiTechnologies Limited**. Attendees create accounts, browse events, and purchase tickets on the web through Pesapal. After verified payment, ticket orders are linked to the attendee account and tickets with QR codes are available to save from the order page and My Tickets. Organizers complete KYC and are paid manually after the event and Pesapal settlement. Ushers register with an Organizer ID; the Organizer approves them for selected active events from Settings.
+PasiPay is a Ugandan event-ticketing software product operated by **Mastad**. Attendees create accounts, browse events, and purchase tickets on the web through Pesapal. After verified payment, ticket orders are linked to the attendee account and tickets with QR codes are available to save from the order page and My Tickets. Organizers complete KYC and are paid manually after the event and Pesapal settlement. Ushers register with an Organizer ID; the Organizer approves them for selected active events from Settings.
 
 Use white `#FFFFFF` for the main background, very light warm gray `#F7F7F5` for cards/sections, near-black `#171717` for text/headings, dark gray `#5A5A5A` for secondary text, orange `#E87524` with white text for primary actions, deep orange `#C95712` for hover/pressed states, dark green `#187A45` for success, pale green `#EAF5EE` for success backgrounds, and light gray `#E4E4E1` for borders. Use orange sparingly and keep green for confirmed success feedback.
 

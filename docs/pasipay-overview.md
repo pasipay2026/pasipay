@@ -1,6 +1,6 @@
 # PasiPay Overview
 
-PasiPay is an Uganda-focused event-ticketing product operated by PasiTechnologies Limited. Attendees create accounts to purchase tickets and access their ticket orders. Organizers manage events and payout details; Ushers request access using an Organizer ID and can check tickets only after that Organizer approves them.
+PasiPay is an Uganda-focused event-ticketing product operated by Mastad. Attendees create accounts to purchase tickets and access their ticket orders. Organizers manage events and payout details; Ushers request access using an Organizer ID and can check tickets only after that Organizer approves them.
 
 ## Current architecture
 

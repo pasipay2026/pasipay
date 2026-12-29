@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   userRpc: vi.fn(),
   createClient: vi.fn(),
   adminClient: vi.fn(),
+  ticketRows: [] as Record<string, unknown>[],
+  ticketTypes: [] as Record<string, unknown>[],
+  ticketQrDataUrl: vi.fn(),
   transaction: null as Record<string, unknown> | null,
   pendingOrder: null as Record<string, unknown> | null,
   pesapalConfigured: false,
@@ -49,6 +52,10 @@ vi.mock("@/services/payments/pesapal", async (importOriginal) => {
   };
 });
 
+vi.mock("@/services/tickets/qr", () => ({
+  createTicketQrDataUrl: mocks.ticketQrDataUrl,
+}));
+
 import { GET, POST } from "../../app/api/v1/[...segments]/route";
 
 const userId = "11111111-1111-4111-8111-111111111111";
@@ -73,13 +80,20 @@ function queryFor(table: string) {
         : table === "orders"
           ? mocks.pendingOrder
           : table === "events"
-            ? { name: "Test event" }
+            ? { name: "Test event", starts_at: "2030-01-01T18:00:00.000Z", venue: "Kampala" }
         : null,
       error: null,
     })),
     single: vi.fn(async () => ({ data: { id: transactionId }, error: null })),
     then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
-      Promise.resolve({ data: null, error: null }).then(resolve, reject),
+      Promise.resolve({
+        data: table === "tickets"
+          ? mocks.ticketRows
+          : table === "ticket_types"
+            ? mocks.ticketTypes
+            : null,
+        error: null,
+      }).then(resolve, reject),
   };
   return query;
 }
@@ -129,6 +143,9 @@ describe("checkout, payment fulfillment, replacement, and check-in integration",
       id: orderId,
       total_paid_ugx: 103000,
     };
+    mocks.ticketRows = [];
+    mocks.ticketTypes = [];
+    mocks.ticketQrDataUrl.mockImplementation(async (code: string) => `mock-qr:${code}`);
     mocks.rateLimit.mockResolvedValue(null);
     mocks.refundProvider.mockResolvedValue({ status: "accepted" });
     mocks.requireUser.mockResolvedValue({
@@ -473,8 +490,9 @@ describe("checkout, payment fulfillment, replacement, and check-in integration",
   });
 
   it("checks a QR ticket without requesting or returning the attendee security code", async () => {
+    const shortCode = "K7D-M4R-NP8";
     const response = await POST(post("/usher/check-ins", {
-      ticket_code: "PP-TICKET-CODE",
+      ticket_code: shortCode,
       event_id: eventId,
       method: "qr",
     }));
@@ -482,12 +500,37 @@ describe("checkout, payment fulfillment, replacement, and check-in integration",
 
     expect(response.status).toBe(200);
     expect(mocks.userRpc).toHaveBeenCalledWith("check_ticket_qr", {
-      p_ticket_code: "PP-TICKET-CODE",
+      p_ticket_code: shortCode,
       p_event_id: eventId,
       p_request_id: "integration-test-request",
     });
     expect(payload.data.result).toBe("valid");
     expect(JSON.stringify(payload)).not.toContain("123456");
+  });
+
+  it("uses the short ticket code for both the displayed code and generated QR", async () => {
+    const shortCode = "K7D-M4R-NP8";
+    const ticketTypeId = "55555555-5555-4555-8555-555555555555";
+    mocks.pendingOrder = { id: orderId, status: "paid" };
+    mocks.ticketRows = [{
+      id: ticketId,
+      short_code: shortCode,
+      status: "active",
+      ticket_type_id: ticketTypeId,
+    }];
+    mocks.ticketTypes = [{ id: ticketTypeId, name: "General" }];
+
+    const response = await GET(new Request(
+      `https://pasipay.test/api/v1/public/orders/PP-${"A".repeat(36)}/tickets`,
+    ));
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.data.tickets[0]).toMatchObject({
+      ticket_code: shortCode,
+      qr_code_data_url: `mock-qr:${shortCode}`,
+    });
+    expect(mocks.ticketQrDataUrl).toHaveBeenCalledWith(shortCode);
   });
 
   it("does not return ticket details for a QR check before the event date", async () => {

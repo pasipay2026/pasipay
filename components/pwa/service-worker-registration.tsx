@@ -9,6 +9,7 @@ import {
   type PwaPromptKind,
   type PwaPromptSnoozes,
 } from "@/lib/pwa/prompt-snooze";
+import { getOfflineWorkspaceLabel } from "@/lib/pwa/offline-navigation";
 
 const snoozeStorageKeys: Record<PwaPromptKind, string> = {
   install: "pasipay:pwa:install-snoozed-until",
@@ -22,6 +23,7 @@ type InstallPromptEvent = Event & {
 
 export default function ServiceWorkerRegistration() {
   const [offline, setOffline] = useState(false);
+  const [offlineWorkspaceNotice, setOfflineWorkspaceNotice] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [installInstructions, setInstallInstructions] = useState(false);
   const [iosInstall, setIosInstall] = useState(false);
@@ -46,7 +48,11 @@ export default function ServiceWorkerRegistration() {
       setSnoozesLoaded(true);
     }
 
-    const updateNetworkStatus = () => setOffline(!navigator.onLine);
+    const updateNetworkStatus = () => {
+      const isOffline = !navigator.onLine;
+      setOffline(isOffline);
+      if (!isOffline) setOfflineWorkspaceNotice(null);
+    };
     const handleInstallPrompt = (event: Event) => {
       event.preventDefault();
       setInstallPrompt(event as InstallPromptEvent);
@@ -56,6 +62,33 @@ export default function ServiceWorkerRegistration() {
       setIosInstall(false);
       setInstallInstructions(false);
       setActivePrompt((current) => current === "install" ? null : current);
+    };
+    const handleOfflineWorkspaceNavigation = (event: MouseEvent) => {
+      if (
+        navigator.onLine
+        || event.defaultPrevented
+        || event.button !== 0
+        || event.metaKey
+        || event.ctrlKey
+        || event.shiftKey
+        || event.altKey
+        || !(event.target instanceof Element)
+      ) {
+        return;
+      }
+      const anchor = event.target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement) || anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) {
+        return;
+      }
+      const destination = new URL(anchor.href, window.location.href);
+      if (destination.origin !== window.location.origin) return;
+      const workspace = getOfflineWorkspaceLabel(destination.pathname);
+      if (!workspace) {
+        setOfflineWorkspaceNotice(null);
+        return;
+      }
+      event.preventDefault();
+      setOfflineWorkspaceNotice(`${workspace} pages aren't available offline. Reconnect to access this workspace.`);
     };
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -89,6 +122,7 @@ export default function ServiceWorkerRegistration() {
     window.addEventListener("offline", updateNetworkStatus);
     window.addEventListener("beforeinstallprompt", handleInstallPrompt);
     window.addEventListener("appinstalled", handleInstalled);
+    document.addEventListener("click", handleOfflineWorkspaceNavigation, true);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     if (!("serviceWorker" in navigator)) {
@@ -98,6 +132,7 @@ export default function ServiceWorkerRegistration() {
         window.removeEventListener("offline", updateNetworkStatus);
         window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
         window.removeEventListener("appinstalled", handleInstalled);
+        document.removeEventListener("click", handleOfflineWorkspaceNavigation, true);
         document.removeEventListener("visibilitychange", handleVisibilityChange);
       };
     }
@@ -134,6 +169,7 @@ export default function ServiceWorkerRegistration() {
       window.removeEventListener("offline", updateNetworkStatus);
       window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
       window.removeEventListener("appinstalled", handleInstalled);
+      document.removeEventListener("click", handleOfflineWorkspaceNavigation, true);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
       registration?.removeEventListener("updatefound", handleUpdateFound);
@@ -231,6 +267,7 @@ export default function ServiceWorkerRegistration() {
           <p>
             You're offline. Saved events, profile, and ticket information is available on this device; payments and account changes need internet.
           </p>
+          {offlineWorkspaceNotice && <p className="pwa-offline-navigation-message">{offlineWorkspaceNotice}</p>}
         </aside>
       )}
       <dialog

@@ -37,6 +37,38 @@ export type Database = {
         Update: Partial<Database["public"]["Tables"]["profiles"]["Insert"]>;
         Relationships: [];
       };
+      site_contact_settings: {
+        Row: {
+          id: number;
+          support_email: string;
+          whatsapp_phone: string;
+          instagram_url: string | null;
+          x_url: string | null;
+          tiktok_url: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          id?: number;
+          support_email?: string;
+          whatsapp_phone?: string;
+          instagram_url?: string | null;
+          x_url?: string | null;
+          tiktok_url?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["site_contact_settings"]["Insert"]>;
+        Relationships: [
+          {
+            foreignKeyName: "site_contact_settings_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       organizer_payout_accounts: {
         Row: {
           id: string;
@@ -277,6 +309,7 @@ export type Database = {
         Row: {
           id: string;
           ticket_code: string;
+          short_code: string;
           order_id: string;
           order_item_id: string;
           event_id: string;

@@ -2,7 +2,7 @@
 
 ## Product and roles
 
-PasiPay is an event-ticketing product operated by PasiTechnologies Limited in Uganda. Public attendees can browse events and purchase tickets without registering. Public signup creates Organizer accounts; Ushers are invited by Organizers. Admins have read-only platform visibility. Chief Admins govern KYC and authorize payouts.
+PasiPay is an event-ticketing product operated by Mastad in Uganda. Public attendees can browse events; the current ticket checkout requires an account and sign-in. Public signup creates Organizer accounts; Ushers are invited by Organizers. Admins have read-only platform visibility. Chief Admins govern KYC and authorize payouts.
 
 PasiPay must remain separate from SomaBridge, retail, fuel, and other products.
 
@@ -25,7 +25,7 @@ Organizers create draft events, add ticket types, prices and capacities, submit 
 
 Attendees reserve tickets through the web checkout and pay the exact order total through Pesapal. Fulfill an order only after server-side Pesapal status verification matches its tracking ID, merchant reference, exact amount, currency, and successful status. Reservations expire after 15 minutes. Payment and fulfillment operations must be idempotent.
 
-Each paid ticket has a unique server-generated ticket code. The attendee's order page displays the ticket and provides a print/download option so it can be saved as a PDF or screenshot. Never put the attendee security PIN in a QR code. Do not cache order pages, buyer data, or ticket QR codes in the service worker.
+Each paid ticket has a unique server-generated 9-character random ticket code, formatted as `XXX-XXX-XXX` and used as the QR payload. The attendee's order page displays the ticket and provides a print/download option so it can be saved as a PDF or screenshot. Existing longer ticket codes remain accepted so previously downloaded tickets continue to work. Never put the attendee security PIN in a QR code. Do not cache order pages, buyer data, or ticket QR codes in the service worker.
 
 QR scanning atomically marks an active ticket used. A subsequent scan reports it already used. Ushers may check only events assigned to them. API authorization and Supabase RLS must enforce roles and ownership; client-side route hiding is not authorization.
 

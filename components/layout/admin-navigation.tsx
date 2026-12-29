@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Menu,
   ReceiptText,
+  Settings,
   ShieldCheck,
   TicketCheck,
   UserCog,
@@ -24,7 +25,7 @@ import SignOutButton from "@/components/layout/sign-out-button";
 export type AdminNavigationItem = {
   href: string;
   label: string;
-  icon: "overview" | "organizers" | "events" | "eventRequests" | "activity" | "monitoring" | "approvals" | "admins" | "tickets" | "profile";
+  icon: "overview" | "organizers" | "events" | "eventRequests" | "activity" | "monitoring" | "approvals" | "admins" | "tickets" | "profile" | "settings";
 };
 
 const icons: Record<AdminNavigationItem["icon"], LucideIcon> = {
@@ -38,6 +39,7 @@ const icons: Record<AdminNavigationItem["icon"], LucideIcon> = {
   admins: UserCog,
   tickets: TicketCheck,
   profile: UserRound,
+  settings: Settings,
 };
 
 function isActivePath(pathname: string, href: string) {
@@ -119,8 +121,8 @@ function NavigationContent({
           </div>
         ) : (
           <div className="admin-nav-note">
-            <strong>Read-only access</strong>
-            <span>Platform visibility without mutations or payout overrides.</span>
+            <strong>Limited editing</strong>
+            <span>Manage public contact details. Other changes remain restricted.</span>
           </div>
         )}
       </nav>

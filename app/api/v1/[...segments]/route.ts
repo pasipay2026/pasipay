@@ -534,7 +534,7 @@ async function dispatch(request: Request, method: string) {
       return apiError("ORDER_NOT_PAID", "Tickets are available only after payment is confirmed.", 409);
     }
     const [{ data: tickets, error: ticketError }, { data: event, error: eventError }] = await Promise.all([
-      admin.from("tickets").select("id, ticket_code, status, ticket_type_id")
+      admin.from("tickets").select("id, short_code, status, ticket_type_id")
         .eq("order_id", order.id)
         .in("status", ["active", "used"])
         .order("created_at", { ascending: true }),
@@ -550,10 +550,10 @@ async function dispatch(request: Request, method: string) {
     const typeNames = new Map((types ?? []).map((type) => [type.id, type.name]));
     const result = await Promise.all((tickets ?? []).map(async (ticket) => ({
       id: ticket.id,
-      ticket_code: ticket.ticket_code,
+      ticket_code: ticket.short_code,
       status: ticket.status,
       ticket_type: typeNames.get(ticket.ticket_type_id) ?? "Ticket",
-      qr_code_data_url: await createTicketQrDataUrl(ticket.ticket_code),
+      qr_code_data_url: await createTicketQrDataUrl(ticket.short_code),
     })));
     return apiSuccess({ event, tickets: result });
   }

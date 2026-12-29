@@ -2,7 +2,7 @@
 
 ## Corporate & System Context
 
-**PasiPay** is an event-ticketing software product owned and operated by **PasiTechnologies Limited** in Uganda. It is built as a single-vertical product, completely separate from **SomaBridge**. School administration and school-fee payments belong to SomaBridge, not PasiPay.
+**PasiPay** is an event-ticketing software product operated by **Mastad** in Uganda. It is built as a single-vertical product, completely separate from **SomaBridge**. School administration and school-fee payments belong to SomaBridge, not PasiPay.
 
 Use white `#FFFFFF` backgrounds, very light warm gray `#F7F7F5` cards/sections, near-black `#171717` text, dark gray `#5A5A5A` secondary text, orange `#E87524` primary actions, deep orange `#C95712` pressed/hover states, dark green `#187A45` success text, pale green `#EAF5EE` success backgrounds, and light gray `#E4E4E1` borders.
 

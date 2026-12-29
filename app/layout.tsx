@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import Footer from "@/components/layout/footer";
 import ServiceWorkerRegistration from "@/components/pwa/service-worker-registration";
+import { SiteContactProvider } from "@/components/layout/site-contact-provider";
 import { ToastProvider } from "@/components/ui/toast-provider";
 
 export const metadata: Metadata = {
@@ -23,11 +24,13 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <ToastProvider>
-          {children}
-          <ServiceWorkerRegistration />
-          <Footer />
-        </ToastProvider>
+        <SiteContactProvider>
+          <ToastProvider>
+            {children}
+            <ServiceWorkerRegistration />
+            <Footer />
+          </ToastProvider>
+        </SiteContactProvider>
       </body>
     </html>
   );
