@@ -10221,6 +10221,16 @@ dd { margin: 0; font-weight: 750; }
   line-height: 1.5;
 }
 
+.offline-events-notice {
+  margin: 18px 0 0;
+  padding: 13px 16px;
+  border: 1px solid #f2d2b4;
+  border-radius: 12px;
+  background: #fff8f1;
+  color: #75400e;
+  line-height: 1.5;
+}
+
 .pwa-status {
   position: fixed;
   right: 16px;

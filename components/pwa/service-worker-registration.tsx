@@ -57,20 +57,6 @@ export default function ServiceWorkerRegistration() {
       setInstallInstructions(false);
       setActivePrompt((current) => current === "install" ? null : current);
     };
-    const handleOfflineNavigation = (event: MouseEvent) => {
-      if (navigator.onLine || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-        return;
-      }
-      if (!(event.target instanceof Element)) return;
-      const anchor = event.target.closest("a[href]");
-      if (!(anchor instanceof HTMLAnchorElement) || anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) {
-        return;
-      }
-      const destination = new URL(anchor.href, window.location.href);
-      if (destination.origin !== window.location.origin) return;
-      event.preventDefault();
-      window.location.assign(destination.href);
-    };
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     const isStandalone = window.matchMedia("(display-mode: standalone)").matches
@@ -103,7 +89,6 @@ export default function ServiceWorkerRegistration() {
     window.addEventListener("offline", updateNetworkStatus);
     window.addEventListener("beforeinstallprompt", handleInstallPrompt);
     window.addEventListener("appinstalled", handleInstalled);
-    document.addEventListener("click", handleOfflineNavigation, true);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     if (!("serviceWorker" in navigator)) {
@@ -113,7 +98,6 @@ export default function ServiceWorkerRegistration() {
         window.removeEventListener("offline", updateNetworkStatus);
         window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
         window.removeEventListener("appinstalled", handleInstalled);
-        document.removeEventListener("click", handleOfflineNavigation, true);
         document.removeEventListener("visibilitychange", handleVisibilityChange);
       };
     }
@@ -150,7 +134,6 @@ export default function ServiceWorkerRegistration() {
       window.removeEventListener("offline", updateNetworkStatus);
       window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
       window.removeEventListener("appinstalled", handleInstalled);
-      document.removeEventListener("click", handleOfflineNavigation, true);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
       registration?.removeEventListener("updatefound", handleUpdateFound);

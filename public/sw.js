@@ -1,13 +1,9 @@
-const CACHE_NAME = "pasipay-static-v4";
-const OFFLINE_PAGE = "/offline.html";
-const OFFLINE_SCRIPT = "/offline.js";
+const CACHE_NAME = "pasipay-static-v6";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       cache.addAll([
-        OFFLINE_PAGE,
-        OFFLINE_SCRIPT,
         "/pasipay-logo.svg",
         "/pasipay-icon-192.png",
         "/pasipay-icon-512.png",
@@ -39,24 +35,33 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
 
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/_next/") || url.pathname.startsWith("/api/")) return;
+  if (url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") {
+    const isPublicRoute = url.pathname === "/"
+      || url.pathname === "/events"
+      || url.pathname.startsWith("/events/")
+      || url.pathname === "/help"
+      || url.pathname.startsWith("/help/");
     event.respondWith(
-      fetch(request).catch(async () => (
-        await caches.match(OFFLINE_PAGE)
-        ?? new Response("You are offline. Reconnect to PasiPay to continue.", {
-          status: 503,
-          headers: { "Content-Type": "text/plain; charset=utf-8" },
+      fetch(request)
+        .then(async (response) => {
+          if (isPublicRoute && response.ok) {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(request, response.clone());
+          }
+          return response;
         })
-      )),
-    );
-    return;
-  }
-
-  if (url.pathname === OFFLINE_SCRIPT) {
-    event.respondWith(
-      caches.match(request).then((cachedResponse) => cachedResponse ?? fetch(request)),
+        .catch(async () => {
+          if (isPublicRoute) {
+            const cachedResponse = await caches.match(request);
+            if (cachedResponse) return cachedResponse;
+          }
+          return new Response("You're offline. Reconnect to PasiPay to continue.", {
+            status: 503,
+            headers: { "Content-Type": "text/plain; charset=utf-8" },
+          });
+        }),
     );
     return;
   }

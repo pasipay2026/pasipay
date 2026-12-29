@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import OfflinePublicCache from "@/components/pwa/offline-public-cache";
 import PaginationControls from "@/components/ui/pagination-controls";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import OfflineEventsNotice from "@/components/pwa/offline-events-notice";
 import PublicEventsList from "./public-events-list";
 
 const PAGE_SIZE = 24;
@@ -55,6 +56,7 @@ async function PublicEventsContent({
             </div>
           </div>
         </header>
+        <OfflineEventsNotice />
         {error ? (
           <div className="empty-state draft-status-error" role="alert">
             <h2>Events could not be loaded</h2>

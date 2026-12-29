@@ -1,11 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-export async function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   return NextResponse.next({ request });
 }
 
 export const config = {
-  runtime: "experimental-edge",
   matcher: [
     "/organizer/:path*",
     "/usher/:path*",

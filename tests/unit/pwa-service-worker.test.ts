@@ -10,14 +10,11 @@ beforeAll(async () => {
 
 function createServiceWorker(fetchImplementation: typeof fetch) {
   const handlers: Record<string, (event: Record<string, unknown>) => void> = {};
-  const offlineResponse = new Response("offline shell");
   const cachedEntries: RequestInfo[] = [];
   let installAssets: string[] = [];
   let skipWaitingCalls = 0;
   const caches = {
-    match: async (request: RequestInfo | URL) => (
-      String(request).endsWith("/offline.html") ? offlineResponse : undefined
-    ),
+    match: async () => undefined,
     open: async () => ({
       addAll: async (assets: string[]) => { installAssets = assets; },
       put: async (request: RequestInfo) => { cachedEntries.push(request); },
@@ -72,13 +69,14 @@ function createServiceWorker(fetchImplementation: typeof fetch) {
 }
 
 describe("PasiPay service worker", () => {
-  it("serves the offline shell for failed navigations without caching private HTML", async () => {
+  it("returns a plain offline response for failed navigations without caching private HTML", async () => {
     const worker = createServiceWorker(async () => {
       throw new Error("offline");
     });
 
     const response = await worker.fetch({ url: "https://pasipay.test/profile" });
-    expect(await response?.text()).toBe("offline shell");
+    expect(await response?.text()).toBe("You're offline. Reconnect to PasiPay to continue.");
+    expect(response?.status).toBe(503);
     expect(worker.cachedEntries).toEqual([]);
   });
 
@@ -93,8 +91,6 @@ describe("PasiPay service worker", () => {
 
     await worker.install();
     expect(worker.installAssets).toEqual([
-      "/offline.html",
-      "/offline.js",
       "/pasipay-logo.svg",
       "/pasipay-icon-192.png",
       "/pasipay-icon-512.png",
