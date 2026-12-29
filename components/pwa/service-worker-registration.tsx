@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -13,6 +13,7 @@ export default function ServiceWorkerRegistration() {
   const [installInstructions, setInstallInstructions] = useState(false);
   const [iosInstall, setIosInstall] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
+  const updateDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const updateNetworkStatus = () => setOffline(!navigator.onLine);
@@ -101,6 +102,13 @@ export default function ServiceWorkerRegistration() {
     };
   }, []);
 
+  useEffect(() => {
+    const dialog = updateDialogRef.current;
+    if (!dialog) return;
+    if (updateAvailable && !dialog.open) dialog.showModal();
+    if (!updateAvailable && dialog.open) dialog.close();
+  }, [updateAvailable]);
+
   async function installApp() {
     if (!installPrompt) {
       setInstallInstructions(true);
@@ -132,25 +140,52 @@ export default function ServiceWorkerRegistration() {
   if (!offline && !installPrompt && !iosInstall && !updateAvailable) return null;
 
   return (
-    <aside className="pwa-status" aria-live="polite">
-      {offline && (
-        <p>
-          You're offline. Previously saved profile and ticket information is available on this device; payments and account changes need internet.
-        </p>
+    <>
+      {(offline || installPrompt || iosInstall) && (
+        <aside className="pwa-status" aria-live="polite">
+          {offline && (
+            <p>
+              You're offline. Previously saved profile and ticket information is available on this device; payments and account changes need internet.
+            </p>
+          )}
+          {(installPrompt || iosInstall) && (
+            <button type="button" className="pwa-status-action" onClick={() => void installApp()}>
+              Install PasiPay
+            </button>
+          )}
+          {installInstructions && (
+            <p>To install, open your browser menu and choose "Add to Home Screen" or "Install app".</p>
+          )}
+        </aside>
       )}
       {updateAvailable && (
-        <button type="button" className="pwa-status-action" onClick={() => void updateApp()}>
-          Update PasiPay
-        </button>
+        <dialog
+          ref={updateDialogRef}
+          className="pwa-update-dialog"
+          aria-labelledby="pwa-update-title"
+          aria-describedby="pwa-update-description"
+          onCancel={() => setUpdateAvailable(false)}
+          onClose={() => setUpdateAvailable(false)}
+        >
+          <p className="eyebrow">PasiPay update</p>
+          <h2 id="pwa-update-title">A new version is ready</h2>
+          <p id="pwa-update-description">
+            Update now to use the latest version of PasiPay. The page will reload after updating.
+          </p>
+          <div className="pwa-update-actions">
+            <button
+              type="button"
+              className="pwa-update-later"
+              onClick={() => setUpdateAvailable(false)}
+            >
+              Later
+            </button>
+            <button type="button" className="pwa-status-action" onClick={() => void updateApp()}>
+              Update now
+            </button>
+          </div>
+        </dialog>
       )}
-      {(installPrompt || iosInstall) && (
-        <button type="button" className="pwa-status-action" onClick={() => void installApp()}>
-          Install PasiPay
-        </button>
-      )}
-      {installInstructions && (
-        <p>To install, open your browser menu and choose "Add to Home Screen" or "Install app".</p>
-      )}
-    </aside>
+    </>
   );
 }
