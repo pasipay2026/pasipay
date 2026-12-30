@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { getOfflineWorkspaceLabel } from "../../lib/pwa/offline-navigation";
+import {
+  getOfflineWorkspaceLabel,
+  isPublicEventDetailPath,
+} from "../../lib/pwa/offline-navigation";
 
 describe("offline workspace navigation", () => {
   it.each([
@@ -18,5 +21,11 @@ describe("offline workspace navigation", () => {
   it("does not match unrelated paths with a workspace prefix", () => {
     expect(getOfflineWorkspaceLabel("/administrator")).toBeNull();
     expect(getOfflineWorkspaceLabel("/events")).toBeNull();
+  });
+
+  it("recognizes individual public event detail routes", () => {
+    expect(isPublicEventDetailPath("/events/event-123")).toBe(true);
+    expect(isPublicEventDetailPath("/events")).toBe(false);
+    expect(isPublicEventDetailPath("/events/event-123/tickets")).toBe(false);
   });
 });

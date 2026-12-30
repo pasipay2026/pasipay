@@ -9,7 +9,8 @@ import {
   type PwaPromptKind,
   type PwaPromptSnoozes,
 } from "@/lib/pwa/prompt-snooze";
-import { getOfflineWorkspaceLabel } from "@/lib/pwa/offline-navigation";
+import { getOfflineWorkspaceLabel, isPublicEventDetailPath } from "@/lib/pwa/offline-navigation";
+import { useToast } from "@/components/ui/toast-provider";
 
 const snoozeStorageKeys: Record<PwaPromptKind, string> = {
   install: "pasipay:pwa:install-snoozed-until",
@@ -22,6 +23,7 @@ type InstallPromptEvent = Event & {
 };
 
 export default function ServiceWorkerRegistration() {
+  const showToast = useToast();
   const [offlineWorkspaceNotice, setOfflineWorkspaceNotice] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [installInstructions, setInstallInstructions] = useState(false);
@@ -113,6 +115,13 @@ export default function ServiceWorkerRegistration() {
       if (workspace) {
         event.preventDefault();
         setOfflineWorkspaceNotice(`${workspace} pages aren't available offline. Reconnect to access this workspace.`);
+        return;
+      }
+
+      if (isPublicEventDetailPath(destination.pathname)) {
+        event.preventDefault();
+        setOfflineWorkspaceNotice(null);
+        showToast("You're offline. Connect to the internet to view event details and buy tickets.", "error");
         return;
       }
 
@@ -222,7 +231,7 @@ export default function ServiceWorkerRegistration() {
       installingWorker?.removeEventListener("statechange", handleInstallingStateChange);
       if (updateCheckTimer !== null) window.clearInterval(updateCheckTimer);
     };
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
     const dialog = updateDialogRef.current;

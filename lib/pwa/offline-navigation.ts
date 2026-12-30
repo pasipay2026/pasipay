@@ -10,3 +10,7 @@ export function getOfflineWorkspaceLabel(pathname: string): string | null {
     pathname === path || pathname.startsWith(`${path}/`)
   ))?.label ?? null;
 }
+
+export function isPublicEventDetailPath(pathname: string): boolean {
+  return /^\/events\/[^/]+$/.test(pathname);
+}
