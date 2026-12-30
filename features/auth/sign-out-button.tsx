@@ -21,7 +21,7 @@ export default function SignOutButton() {
         setError("You could not be signed out. Please try again.");
         return;
       }
-      clearOfflineAccountData();
+      await clearOfflineAccountData();
       router.replace("/");
       router.refresh();
     } catch {

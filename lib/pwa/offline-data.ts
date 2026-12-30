@@ -3,6 +3,7 @@
 const STORAGE_PREFIX = "pasipay:offline:v1:";
 const PUBLIC_STORAGE_PREFIX = "pasipay:offline:public:v1:";
 const ACTIVE_USER_KEY = `${STORAGE_PREFIX}active-user`;
+const PRIVATE_PAGES_CACHE_NAME = "pasipay-private-pages-v1";
 
 type Snapshot<T> = {
   savedAt: string;
@@ -57,6 +58,15 @@ function readSnapshot<T>(key: string): Snapshot<T> | null {
   }
 }
 
+async function clearPrivatePageCache() {
+  if (typeof window === "undefined" || !("caches" in window)) return;
+  try {
+    await window.caches.delete(PRIVATE_PAGES_CACHE_NAME);
+  } catch (error) {
+    console.error("PasiPay could not clear cached account pages.", error);
+  }
+}
+
 export function saveOfflinePublicSnapshot(snapshot: OfflinePublicSnapshot): boolean {
   try {
     localStorage.setItem(
@@ -90,7 +100,10 @@ export function saveOfflineSnapshot(
 ): boolean {
   try {
     const activeUserId = localStorage.getItem(ACTIVE_USER_KEY);
-    if (activeUserId && activeUserId !== userId) clearStoredOfflineData();
+    if (activeUserId && activeUserId !== userId) {
+      clearStoredOfflineData();
+      void clearPrivatePageCache();
+    }
     localStorage.setItem(ACTIVE_USER_KEY, userId);
     const key = userSnapshotKey(userId, type);
     const existing = readSnapshot<Record<string, unknown>>(key);
@@ -134,6 +147,45 @@ export function saveOfflineOrderSnapshot(
   }
 }
 
-export function clearOfflineAccountData() {
+export function readOfflineOrderSnapshot(orderReference: string): unknown {
+  return readSnapshot<unknown>(
+    `${STORAGE_PREFIX}order:${encodeURIComponent(orderReference)}`,
+  )?.value ?? null;
+}
+
+export async function prepareOfflineAccountData(userId: string): Promise<void> {
+  let activeUserId: string | null;
+  try {
+    activeUserId = localStorage.getItem(ACTIVE_USER_KEY);
+  } catch (error) {
+    console.error("PasiPay could not identify the account for offline data.", error);
+    await clearPrivatePageCache();
+    return;
+  }
+
+  if (activeUserId !== userId) {
+    clearStoredOfflineData();
+    await clearPrivatePageCache();
+  }
+}
+
+export function cacheOfflineAccountPages(): void {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  void navigator.serviceWorker.ready.then((registration) => {
+    const worker = registration.active;
+    if (!worker) return;
+    ["/profile", "/my-tickets"].forEach((pathname) => {
+      worker.postMessage({
+        type: "CACHE_DOCUMENT",
+        url: new URL(pathname, window.location.origin).href,
+      });
+    });
+  }).catch((error: unknown) => {
+    console.error("PasiPay could not prepare account pages for offline viewing.", error);
+  });
+}
+
+export async function clearOfflineAccountData(): Promise<void> {
   clearStoredOfflineData();
+  await clearPrivatePageCache();
 }

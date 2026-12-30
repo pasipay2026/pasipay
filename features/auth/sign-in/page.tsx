@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { getApiData, getApiErrorMessage } from "@/lib/api/client";
+import {
+  cacheOfflineAccountPages,
+  prepareOfflineAccountData,
+} from "@/lib/pwa/offline-data";
 import { useToast, useToastOnMessage } from "@/components/ui/toast-provider";
 
 export default function LoginPage() {
@@ -40,6 +44,18 @@ export default function LoginPage() {
       }
 
       const payload = getApiData(data);
+      if (
+        payload
+        && typeof payload === "object"
+        && "user" in payload
+        && payload.user
+        && typeof payload.user === "object"
+        && "id" in payload.user
+        && typeof payload.user.id === "string"
+      ) {
+        await prepareOfflineAccountData(payload.user.id);
+        cacheOfflineAccountPages();
+      }
       if (
         payload &&
         typeof payload === "object" &&

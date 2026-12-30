@@ -5,7 +5,10 @@ import { use, useEffect, useState } from "react";
 import { CheckCircle2, Clock3, Download, Printer, TriangleAlert } from "lucide-react";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { convertSvgQrToPngDataUrl } from "@/services/qr-png";
-import { saveOfflineOrderSnapshot } from "@/lib/pwa/offline-data";
+import {
+  readOfflineOrderSnapshot,
+  saveOfflineOrderSnapshot,
+} from "@/lib/pwa/offline-data";
 
 type OrderProps = { params: Promise<{ reference: string }> };
 
@@ -64,6 +67,52 @@ function isOrderStatusRecord(value: unknown): value is OrderStatusRecord {
   );
 }
 
+function isOrderTicketData(value: unknown): value is OrderTicketData {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.event !== "object"
+    || record.event === null
+    || Array.isArray(record.event)
+    || !Array.isArray(record.tickets)
+  ) {
+    return false;
+  }
+  const event = record.event as Record<string, unknown>;
+  return (
+    typeof event.name === "string"
+    && typeof event.starts_at === "string"
+    && typeof event.venue === "string"
+    && record.tickets.every((ticket: unknown) => {
+      if (typeof ticket !== "object" || ticket === null || Array.isArray(ticket)) return false;
+      const item = ticket as Record<string, unknown>;
+      return (
+        typeof item.id === "string"
+        && typeof item.ticket_code === "string"
+        && (item.status === "active" || item.status === "used")
+        && typeof item.ticket_type === "string"
+        && typeof item.qr_code_data_url === "string"
+      );
+    })
+  );
+}
+
+function getSavedOfflineOrder(reference: string) {
+  const snapshot = readOfflineOrderSnapshot(reference);
+  if (typeof snapshot !== "object" || snapshot === null || Array.isArray(snapshot)) return null;
+  const record = snapshot as Record<string, unknown>;
+  if (
+    !isOrderStatusRecord(record.order)
+    || record.order.order_reference !== reference
+  ) {
+    return null;
+  }
+  return {
+    order: record.order,
+    ticketData: isOrderTicketData(record.ticketData) ? record.ticketData : null,
+  };
+}
+
 function formatEventDate(value: string) {
   return new Intl.DateTimeFormat("en-UG", {
     dateStyle: "long",
@@ -85,6 +134,13 @@ export default function OrderStatusPage({ params }: OrderProps) {
 
   useEffect(() => {
     if (state.kind !== "loaded" || state.order.status !== "paid") return;
+    if (!navigator.onLine) {
+      const savedOrder = getSavedOfflineOrder(reference);
+      setTicketData(savedOrder?.ticketData ?? null);
+      setTicketError(!savedOrder?.ticketData);
+      return;
+    }
+
     const controller = new AbortController();
     setTicketError(false);
     fetch(`/api/v1/public/orders/${encodeURIComponent(reference)}/tickets`, {
@@ -123,6 +179,16 @@ export default function OrderStatusPage({ params }: OrderProps) {
     setState({ kind: "loading" });
 
     async function loadOrderStatus() {
+      if (!navigator.onLine) {
+        const savedOrder = getSavedOfflineOrder(reference);
+        if (savedOrder) {
+          setState({ kind: "loaded", order: savedOrder.order });
+          setTicketData(savedOrder.ticketData);
+          setTicketError(savedOrder.order.status === "paid" && !savedOrder.ticketData);
+          return;
+        }
+      }
+
       try {
         const response = await fetch(`/api/v1/public/orders/${encodeURIComponent(reference)}`, {
           cache: "no-store",
@@ -160,6 +226,13 @@ export default function OrderStatusPage({ params }: OrderProps) {
         }
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
+        const savedOrder = getSavedOfflineOrder(reference);
+        if (savedOrder) {
+          setState({ kind: "loaded", order: savedOrder.order });
+          setTicketData(savedOrder.ticketData);
+          setTicketError(savedOrder.order.status === "paid" && !savedOrder.ticketData);
+          return;
+        }
         setState({ kind: "unavailable" });
       }
     }

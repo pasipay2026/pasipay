@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearOfflineAccountData,
+  prepareOfflineAccountData,
   saveOfflineOrderSnapshot,
   saveOfflinePublicSnapshot,
   saveOfflineSnapshot,
@@ -72,13 +73,27 @@ describe("PWA offline account data", () => {
     expect(storage.getItem("pasipay:offline:v1:user:user-2:profile")).toContain("Joseph");
   });
 
-  it("clears saved account and ticket data on sign-out", () => {
+  it("clears saved account pages and snapshots on sign-out", async () => {
     saveOfflineSnapshot("user-1", "profile", { name: "Amina" });
     saveOfflinePublicSnapshot({ type: "events", page: 1, value: [{ id: "event-1" }] });
-    clearOfflineAccountData();
+    const deleteCache = vi.fn(async () => true);
+    vi.stubGlobal("window", { caches: { delete: deleteCache } });
+    await clearOfflineAccountData();
 
     expect(storage.getItem("pasipay:offline:v1:user:user-1:profile")).toBeNull();
     expect(storage.getItem("pasipay:offline:public:v1:events:1")).toContain("event-1");
+    expect(deleteCache).toHaveBeenCalledWith("pasipay-private-pages-v1");
+  });
+
+  it("clears saved account pages and snapshots when another user signs in", async () => {
+    saveOfflineSnapshot("user-1", "profile", { name: "Amina" });
+    const deleteCache = vi.fn(async () => true);
+    vi.stubGlobal("window", { caches: { delete: deleteCache } });
+
+    await prepareOfflineAccountData("user-2");
+
+    expect(storage.getItem("pasipay:offline:v1:user:user-1:profile")).toBeNull();
+    expect(deleteCache).toHaveBeenCalledWith("pasipay-private-pages-v1");
   });
 
   it("keeps public home, event-list, and event-detail snapshots separate from account data", () => {

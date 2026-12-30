@@ -21,7 +21,7 @@ export default function SignOutButton() {
         setBusy(false);
         return;
       }
-      clearOfflineAccountData();
+      await clearOfflineAccountData();
       router.replace("/auth/sign-in");
       router.refresh();
     } catch {
